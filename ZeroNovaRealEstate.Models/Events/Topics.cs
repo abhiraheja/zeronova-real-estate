@@ -63,6 +63,20 @@ public static class Topics
     /// zeronova-media's video events (D36): <c>video-ready</c> and <c>video-failed</c> of every client; this service keeps
     /// those whose <c>ClientId</c> is its own (<c>Media:ClientId</c>, <c>real-estate</c>).
     /// </summary>
+    /// <summary>
+    /// Core's companies: the full state after each change. This service keeps only the package limits (limits step L5:
+    /// property videos), sent when a Super Admin puts a package on or takes it off. Subscriptions
+    /// <c>zeronova-real-estate.company-created-sub</c> and <c>zeronova-real-estate.company-updated-sub</c>.
+    /// </summary>
+    public static class CompanyEvents
+    {
+        public const string Topic = "company-events";
+        public const string CompanyCreated = "company-created";
+        public const string CompanyUpdated = "company-updated";
+        public const string CreatedSubscription = "company-created-sub";
+        public const string UpdatedSubscription = "company-updated-sub";
+    }
+
     public static class MediaEvents
     {
         public const string Topic = "media-events";

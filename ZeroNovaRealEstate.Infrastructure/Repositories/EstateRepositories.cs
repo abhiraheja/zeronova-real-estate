@@ -31,6 +31,48 @@ public sealed class ProjectRepository(IMongoDatabase database, IRequestContext c
 public sealed class EstateVideoRepository(IMongoDatabase database, IRequestContext context)
     : CompanyRepositoryBase<EstateVideoDocument>(database, context), IEstateVideoRepository;
 
+/// <summary>Limits step L5: the company's package limits, from Core.</summary>
+public sealed class CompanyLimitsRepository(IMongoDatabase database, IRequestContext context)
+    : CompanyRepositoryBase<CompanyLimitsDocument>(database, context), ICompanyLimitsRepository
+{
+    public async Task<bool> ApplySnapshotAsync(CompanyLimitsDocument copy, CancellationToken ct = default)
+    {
+        // Matches only while older than the event; a newer row makes the upsert a duplicate-key no-op (unique company index).
+        var filter = Builders<CompanyLimitsDocument>.Filter.Where(l => l.CompanyId == copy.CompanyId && l.LimitsVersion < copy.LimitsVersion);
+        var update = Builders<CompanyLimitsDocument>.Update
+            .SetOnInsert(l => l.Id, MongoDB.Bson.ObjectId.GenerateNewId().ToString())
+            .Set(l => l.CompanyId, copy.CompanyId)
+            .Set(l => l.LimitsVersion, copy.LimitsVersion)
+            .Set(l => l.Mode, copy.Mode)
+            .Set(l => l.From, copy.From)
+            .Set(l => l.To, copy.To)
+            .Set(l => l.TimeZone, copy.TimeZone)
+            .Set(l => l.Items, copy.Items)
+            .Set(l => l.IsDeleted, false)
+            .Set(l => l.UpdatedBy, Stamp())
+            .Inc(l => l.Version, 1);
+        try
+        {
+            var result = await Collection.UpdateOneAsync(filter, update, new UpdateOptions { IsUpsert = true }, ct);
+            return result.ModifiedCount == 1 || result.UpsertedId is not null;
+        }
+        catch (MongoWriteException ex) when (ex.WriteError.Category == ServerErrorCategory.DuplicateKey)
+        {
+            return false;
+        }
+    }
+}
+
+/// <summary>Reads one company's limits with no caller.</summary>
+public sealed class CompanyLimitsReader(IMongoDatabase database) : ICompanyLimitsReader
+{
+    private readonly IMongoCollection<CompanyLimitsDocument> collection =
+        database.GetCollection<CompanyLimitsDocument>(MongoCollectionNames.For(typeof(CompanyLimitsDocument)));
+
+    public async Task<CompanyLimitsDocument?> FindAsync(string companyId, CancellationToken ct = default) =>
+        await collection.Find(l => l.CompanyId == companyId && !l.IsDeleted).FirstOrDefaultAsync(ct);
+}
+
 public sealed class UnitTypeRepository(IMongoDatabase database, IRequestContext context)
     : CompanyRepositoryBase<UnitTypeDocument>(database, context), IUnitTypeRepository;
 

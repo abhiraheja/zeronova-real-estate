@@ -62,6 +62,10 @@ public static class InfrastructureInstaller
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton(configuration.GetSection(DocumentsOptions.SectionName).Get<DocumentsOptions>() ?? new DocumentsOptions());
         services.AddSingleton(configuration.GetSection(ShareOptions.SectionName).Get<ShareOptions>() ?? new ShareOptions());
+        // Limits step L5: the company's package limits, from Core's company events, and the kill switch.
+        services.AddSingleton(configuration.GetSection(LimitOptions.SectionName).Get<LimitOptions>() ?? new LimitOptions());
+        services.AddScoped<ICompanyLimitsRepository, CompanyLimitsRepository>();
+        services.AddSingleton<ICompanyLimitsReader, CompanyLimitsReader>();
         services.AddSingleton(configuration.GetSection(RentalOptions.SectionName).Get<RentalOptions>() ?? new RentalOptions());
 
         // Property and project videos (D36): zeronova-media keeps and streams them (client "real-estate", account = the

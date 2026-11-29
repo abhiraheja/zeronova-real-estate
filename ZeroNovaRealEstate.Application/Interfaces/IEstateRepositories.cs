@@ -186,3 +186,16 @@ public interface IAgentNotificationProducer : IMessageProducer
 
 /// <summary>Property and project videos (D36), one row per zeronova-media video.</summary>
 public interface IEstateVideoRepository : ICompanyRepositoryBase<EstateVideoDocument>;
+
+/// <summary>This service's copy of each company's package limits (limits step L5), written only from Core's company events.</summary>
+public interface ICompanyLimitsRepository : ICompanyRepositoryBase<CompanyLimitsDocument>
+{
+    /// <summary>Saves the copy when it is newer than the one held; false for an older or repeated event.</summary>
+    Task<bool> ApplySnapshotAsync(CompanyLimitsDocument copy, CancellationToken ct = default);
+}
+
+/// <summary>Reads one company's limits with no caller (a check runs inside any request).</summary>
+public interface ICompanyLimitsReader
+{
+    Task<CompanyLimitsDocument?> FindAsync(string companyId, CancellationToken ct = default);
+}

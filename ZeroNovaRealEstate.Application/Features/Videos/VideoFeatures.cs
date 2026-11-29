@@ -304,7 +304,7 @@ public sealed class StartEstateVideoUploadValidator : AbstractValidator<StartEst
 }
 
 public sealed class StartEstateVideoUploadHandler(IEstateVideoRepository videos, IPropertyRepository properties, IProjectRepository projects, IMediaClient media,
-    EstateVideoBook book, EstateScope scope, IRequestContext caller, TimeProvider clock)
+    EstateVideoBook book, EstateScope scope, IRequestContext caller, TimeProvider clock, Companies.PropertyVideoLimit limit)
     : IRequestHandler<StartEstateVideoUploadCommand, EstateVideoUploadDto>
 {
     public async Task<EstateVideoUploadDto> Handle(StartEstateVideoUploadCommand request, CancellationToken ct)
@@ -320,6 +320,9 @@ public sealed class StartEstateVideoUploadHandler(IEstateVideoRepository videos,
         await book.RefreshAsync(rows, company, ct, scope.UserIdOrNull);
         if (rows.Count >= EstateVideoRules.MaxPerListing)
             throw new ValidatorException($"A {(request.ListingKind == EstateListingKind.Project ? "project" : "property")} takes at most {EstateVideoRules.MaxPerListing} videos. Delete one first.");
+
+        // Limits step L5: the package's property videos, before anything is written here or in zeronova-media.
+        await limit.EnsureRoomAsync(company, ct);
 
         // The lowest free place; a parallel start sees the same rows, takes the same place and loses at the unique index.
         var taken = rows.Select(r => r.Slot).OfType<int>().ToHashSet();
