@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using ZeroNova_Packages.Messaging.PubSub;
+using ZeroNovaRealEstate.Application.Features.Companies;
 using ZeroNovaRealEstate.Application.Features.Enquiries;
 using ZeroNovaRealEstate.Application.Features.Matching;
 using ZeroNovaRealEstate.Application.Features.Videos;
@@ -54,6 +55,16 @@ public sealed class WhatsAppTemplateProducer(ProducerServices services, ILogger<
 // ── Consumers ────────────────────────────────────────────────────────────────────────────────────────────────────
 // One class per (topic, subscription, event type); the notification and its handler live in Application
 // (Features/Enquiries). The subscription is prefixed with Messaging:Source: zeronova-real-estate.lead-enquiry-sub.
+
+/// <summary>Core's companies: this service keeps their package limits (limits step L5). <c>zeronova-real-estate.company-created-sub</c>.</summary>
+public sealed class CompanyCreatedConsumer(ConsumerServices services, ILogger<CompanyCreatedConsumer> logger)
+    : PubSubConsumer<CompanyCreatedConsumer, CompanyCreatedNotification>(Topics.CompanyEvents.Topic, Topics.CompanyEvents.CreatedSubscription,
+        Topics.CompanyEvents.CompanyCreated, services, logger);
+
+/// <summary><c>zeronova-real-estate.company-updated-sub</c>.</summary>
+public sealed class CompanyUpdatedConsumer(ConsumerServices services, ILogger<CompanyUpdatedConsumer> logger)
+    : PubSubConsumer<CompanyUpdatedConsumer, CompanyUpdatedNotification>(Topics.CompanyEvents.Topic, Topics.CompanyEvents.UpdatedSubscription,
+        Topics.CompanyEvents.CompanyUpdated, services, logger);
 
 /// <summary>Every enquiry zeronova-lead captured (D28); the handler keeps the Real Estate ones in <c>re_enquiries</c>.</summary>
 public sealed class LeadEnquiryReceivedConsumer(ConsumerServices services, ILogger<LeadEnquiryReceivedConsumer> logger)

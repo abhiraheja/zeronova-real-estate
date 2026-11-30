@@ -70,6 +70,7 @@ public static class EstateDataMap
         None<PriceListDocument>("Price lists"),
         None<PaymentPlanDocument>("Payment plans"),
         None<EstateVideoDocument>("Property and project videos"),
+        None<CompanyLimitsDocument>("The company's package limits, copied from Core (limits step L5)"),
     ],
     [
         // A phone or an email finds the person's party rows: their ids, and the lead and contact they came from.

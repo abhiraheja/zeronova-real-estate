@@ -29,6 +29,10 @@ public class ValidatorException : GraphQLException
     private ValidatorException(string[] messages) : base(BuildError(messages))
         => GraphqlErrors = messages;
 
+    /// <summary>A refusal with its own code and extensions (e.g. <c>LIMIT_REACHED</c>), still client-shaped.</summary>
+    protected ValidatorException(IError error, string message) : base(error)
+        => GraphqlErrors = [message];
+
     private static IError BuildError(string[] messages) =>
         ErrorBuilder.New()
             .SetMessage(string.Join(", ", messages))

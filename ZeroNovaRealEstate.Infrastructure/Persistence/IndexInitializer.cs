@@ -320,6 +320,11 @@ public sealed class IndexInitializer(IMongoDatabase database, ILogger<IndexIniti
                 Builders<DemandSignalDocument>.IndexKeys.Ascending(x => x.CompanyId).Ascending(x => x.Day).Ascending(x => x.Key),
                 new CreateIndexOptions { Name = "company_day_key_unique", Unique = true }), cancellationToken: ct);
 
+            // Limits step L5: one copy of a company's package limits.
+            await database.GetCollection<CompanyLimitsDocument>("re_company_limits").Indexes.CreateOneAsync(
+                new CreateIndexModel<CompanyLimitsDocument>(Builders<CompanyLimitsDocument>.IndexKeys.Ascending(l => l.CompanyId),
+                    new CreateIndexOptions { Name = "company_unique", Unique = true }), cancellationToken: ct);
+
             // Videos (D36): a listing's, and one by zeronova-media's id (the events, the status poll).
             var videos = database.GetCollection<EstateVideoDocument>("re_videos");
             await videos.Indexes.CreateManyAsync(

@@ -32,6 +32,17 @@ public sealed class GoogleSecretManagerOptions
 /// the key Core sends in <c>X-Usage-Key</c>, Core's secret <c>zeronovacore--Usage--ServiceKey</c> read through
 /// <see cref="GoogleSecretManagerOptions.OptionalSharedSecrets"/>. Empty = the route is off (404).
 /// </summary>
+/// <summary>
+/// Config section <c>"Limits"</c> (limits step L5). <see cref="Enforce"/> false turns every package block off at once (the
+/// kill switch); true still stops nothing unless the company's package (from Core's company-updated) is in mode Block.
+/// </summary>
+public sealed class LimitOptions
+{
+    public const string SectionName = "Limits";
+
+    public bool Enforce { get; set; } = true;
+}
+
 public sealed class UsageOptions
 {
     public const string SectionName = "Usage";
