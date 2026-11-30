@@ -1,4 +1,5 @@
 using ZeroNova_Packages.Observability;
+using ZeroNova_Packages.Observability.Edge;
 using ZeroNovaRealEstate.Api.Endpoints;
 using ZeroNovaRealEstate.Api.Installers;
 using ZeroNovaRealEstate.Application;
@@ -22,6 +23,10 @@ builder.Services.AddUsageEndpoint(builder.Configuration);
 builder.Services.AddPrivacyEndpoint(builder.Configuration);
 
 var app = builder.Build();
+
+// The machine doors (/internal/usage, /internal/privacy/export) answer only on the network's own name (http://zeronova-real-estate:8080), never on a public
+// host such as realestate-dev.zrnova.com: there they are a 404 (PS-1.4, ZeroNovaPackages InternalPaths).
+app.UseInternalPathsOnInternalHostsOnly();
 
 app.UseAuthentication();
 app.UseAuthorization();
