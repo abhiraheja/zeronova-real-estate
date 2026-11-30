@@ -45,7 +45,7 @@ public sealed class PrivacyTests : IDisposable
     [Fact]
     public void Every_collection_is_in_the_map_and_every_path_is_real()
     {
-        Assert.Equal(23, DocumentTypes().Count());
+        Assert.Equal(24, DocumentTypes().Count());
         Assert.Empty(PersonDataMapCheck.Problems(EstateDataMap.Map, DocumentTypes()));
         Assert.Equal("realestate", EstateDataMap.Map.Service);
     }
