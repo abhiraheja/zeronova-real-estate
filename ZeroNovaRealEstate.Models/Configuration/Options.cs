@@ -51,6 +51,19 @@ public sealed class UsageOptions
 }
 
 /// <summary>
+/// Config section <c>"Privacy"</c>: the privacy door <c>POST /internal/privacy/export</c> that ZeroNovaCore's privacy
+/// requests hub calls (zeronova-core docs/privacy-requests.md). The key is Core's shared secret
+/// <c>zeronovacore--Privacy--ServiceKey</c>, read through <see cref="GoogleSecretManagerOptions.OptionalSharedSecrets"/>.
+/// It is not the usage key, because this door hands out personal data. Empty = the door is off (404).
+/// </summary>
+public sealed class PrivacyOptions
+{
+    public const string SectionName = "Privacy";
+
+    public string ServiceKey { get; set; } = string.Empty;
+}
+
+/// <summary>
 /// Config section <c>"Mongo"</c>. Core's cluster, this service's own database (<see cref="DatabaseName"/>, database per
 /// service).
 /// </summary>
