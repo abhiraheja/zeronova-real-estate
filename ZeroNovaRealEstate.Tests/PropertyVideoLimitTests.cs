@@ -100,7 +100,8 @@ public sealed class PropertyVideoLimitTests(MongoFixture mongo) : IAsyncLifetime
         await Limits("Block", 1, withLimits: false);         // a company edit: no news about limits
         var flat = await Flat("Sector 70");
         await Start(flat);
-        await Assert.ThrowsAsync<LimitReachedException>(() => Start(flat));
+        var stop = await Assert.ThrowsAsync<LimitReachedException>(() => Start(flat));
+        Assert.StartsWith("Your package allows 1 property video, and 1 is added.", stop.Message);
 
         await Limits("None", null, at: 0);                  // a late, older event
         await Assert.ThrowsAsync<LimitReachedException>(() => Start(flat));

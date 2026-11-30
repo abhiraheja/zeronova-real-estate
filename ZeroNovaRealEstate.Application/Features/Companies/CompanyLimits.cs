@@ -123,7 +123,8 @@ public sealed class PropertyVideoLimit(ICompanyLimitsReader limits, IEstateVideo
         if (used + 1 <= limit)
             return;
         throw new LimitReachedException(Key, limit, used,
-            $"Your package allows {limit.ToString("0.##", CultureInfo.InvariantCulture)} property videos, and {used} are added. "
+            $"Your package allows {limit.ToString("0.##", CultureInfo.InvariantCulture)} property {(limit == 1 ? "video" : "videos")}, "
+            + $"and {used} {(used == 1 ? "is" : "are")} added. "
             + "Ask ZeroNova for more property videos (+100) or a bigger package, or delete a video you no longer need.");
     }
 
