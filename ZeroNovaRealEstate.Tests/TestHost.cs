@@ -61,11 +61,18 @@ public sealed class TestHost : IAsyncDisposable
     /// <param name="realMedia">The real zeronova-media client with no address or key (video not set up) instead of <see cref="Media"/>.</param>
     /// <summary>This host's own database — dropped when the host is disposed (see <see cref="DisposeAsync"/>).</summary>
     private readonly string connectionString;
-    private readonly string databaseName = "zeronova-real-estate-tests-" + Guid.NewGuid().ToString("N")[..12];
+    private readonly string databaseName;
 
-    public TestHost(MongoFixture mongo, string? encryptionKey = "default", bool realMedia = false)
+    /// <summary>This host's database (another host may be opened on it with <c>database</c>).</summary>
+    public string DatabaseName => databaseName;
+
+    /// <param name="settings">More settings, over the ones below (PS-5.6: key versions, the re-seal job).</param>
+    /// <param name="database">An existing host's <see cref="DatabaseName"/>: the same data under other settings.</param>
+    public TestHost(MongoFixture mongo, string? encryptionKey = "default", bool realMedia = false,
+        IReadOnlyDictionary<string, string?>? settings = null, string? database = null)
     {
         connectionString = mongo.Runner.ConnectionString;
+        databaseName = database ?? "zeronova-real-estate-tests-" + Guid.NewGuid().ToString("N")[..12];
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Mongo:ConnectionString"] = mongo.Runner.ConnectionString,
@@ -76,7 +83,7 @@ public sealed class TestHost : IAsyncDisposable
             // The C5 paperwork bells start at C5's release (2026-11-11) in production; the tests' tenancies are made today.
             ["Rentals:ComplianceBellsFrom"] = "2026-01-01",
             ["Encryption:Key"] = encryptionKey == "default" ? Convert.ToBase64String(Enumerable.Range(7, 32).Select(i => (byte)i).ToArray()) : encryptionKey,
-        }).Build();
+        }).AddInMemoryCollection(settings ?? new Dictionary<string, string?>()).Build();
 
         var services = new ServiceCollection();
         services.AddLogging();

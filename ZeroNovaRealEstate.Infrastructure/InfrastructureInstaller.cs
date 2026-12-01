@@ -81,9 +81,13 @@ public static class InfrastructureInstaller
         services.AddHttpClient<IMediaClient, Media.MediaHttpClient>(http => http.Timeout = TimeSpan.FromSeconds(20));
 
         // Aadhaar and PAN are sealed with Core's master key (D11). A missing or placeholder key leaves the service up.
-        var encryption = configuration.GetSection(EncryptionOptions.SectionName).Get<EncryptionOptions>() ?? new EncryptionOptions();
-        services.AddSingleton<ISecretProtector>(sp => SecretProtectorOrNone(encryption.Key,
+        // PS-5.6: the whole Encryption section (Key = version 1, Keys:<N>, PrimaryVersion); only Key set = as before.
+        var keys = configuration.GetSection(SecretKeyOptions.SectionName).Get<SecretKeyOptions>() ?? new SecretKeyOptions();
+        services.AddSingleton<ISecretProtector>(sp => SecretProtectorOrNone(keys,
             sp.GetRequiredService<ILoggerFactory>().CreateLogger("ZeroNovaRealEstate.Encryption")));
+        // The re-seal job: off unless Encryption:Reseal:Enabled, a dry run unless Encryption:Reseal:DryRun is false.
+        services.AddSingleton(configuration.GetSection(SecretResealOptions.SectionName).Get<SecretResealOptions>() ?? new SecretResealOptions());
+        services.AddHostedService<Security.SecretResealJob>();
         // PS-5.9: at start, a dealer's PAN saved in clear before it was sealed is sealed (idempotent; no key = left as is).
         services.AddScoped<Privacy.DealerPanSealing>();
         services.AddHostedService<Privacy.DealerPanSealingJob>();
@@ -95,16 +99,27 @@ public static class InfrastructureInstaller
     /// The master key, or none when it is missing or not a base64 32-byte key (a placeholder): the service still starts
     /// and only identity numbers say they cannot be saved yet.
     /// </summary>
-    public static ISecretProtector SecretProtectorOrNone(string? key, ILogger logger)
+    public static ISecretProtector SecretProtectorOrNone(string? key, ILogger logger) =>
+        SecretProtectorOrNone(new SecretKeyOptions { Key = key }, logger);
+
+    /// <summary>
+    /// The master keys (PS-5.6: <c>Encryption:Key</c> = version 1, <c>Encryption:Keys:&lt;N&gt;</c>,
+    /// <c>Encryption:PrimaryVersion</c>), or none when they are missing or not usable (a placeholder, a key that is not
+    /// base64 32 bytes, a primary version without its key): the service still starts and only identity numbers say they
+    /// cannot be saved yet.
+    /// </summary>
+    public static ISecretProtector SecretProtectorOrNone(SecretKeyOptions keys, ILogger logger)
     {
         try
         {
-            return new AesGcmSecretProtector(key);
+            return new AesGcmSecretProtector(keys);
         }
         catch (Exception ex) when (ex is FormatException or InvalidOperationException)
         {
-            logger.LogError("Encryption:Key is not a base64 32-byte key; Aadhaar and PAN cannot be saved until it is Core's master key.");
-            return new AesGcmSecretProtector(null);
+            // The package's messages name the setting only, never a value.
+            logger.LogError("The Encryption keys are not usable ({Reason}); Aadhaar and PAN cannot be saved until Encryption:Key is Core's master key.",
+                ex is FormatException ? "a key is not base64" : ex.Message);
+            return new AesGcmSecretProtector((string?)null);
         }
     }
 }

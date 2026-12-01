@@ -38,6 +38,9 @@ ZeroNovaRealEstate.Tests/          xUnit + Mongo2Go, the real handlers
   placeholder key keeps the service up and refuses only the identity numbers. They are shown and printed masked
   (`IdentityMask`: `XXXX XXXX 9012`, `XXXXXX234F`); an agreement prints them in full only with `fullIdentityNumbers`
   and POWV, logged with ids (PS-5.9). The dealer's own PAN is sealed too; the GSTIN stays in clear (design §11).
+  Key versions (PS-5.6): `Encryption:Key` is version 1, `Encryption:Keys:<N>` / `Encryption:PrimaryVersion` add more;
+  the re-seal job (`Encryption:Reseal:*`, off by default, a dry run by default) moves every element in
+  `EstateSecretTargets` to the primary key — a new sealed element goes on that list in the same change.
 - **Videos live in zeronova-media** (client `real-estate`, D36): never store or return a playable URL; a grant is asked
   per play. A missing `Media:ClientKey` keeps the service up and refuses only the video operations.
 - **Staff delete is soft, with a day** (PS-2.4, design §9): `SoftDeleteAsync` sets `deletedAt` / `deletedBy`; the daily
