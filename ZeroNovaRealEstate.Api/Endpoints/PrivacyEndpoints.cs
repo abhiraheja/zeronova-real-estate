@@ -5,6 +5,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Options;
 using MongoDB.Driver;
 using ZeroNova_Packages.Privacy;
+using ZeroNovaRealEstate.Infrastructure.Documents;
 using ZeroNovaRealEstate.Infrastructure.Privacy;
 using ZeroNovaRealEstate.Models.Configuration;
 
@@ -27,11 +28,21 @@ namespace ZeroNovaRealEstate.Api.Endpoints;
 /// customer summaries deleted; a party deleted, or minimised when on a legal record; deals, tenancies, brokerage bills and
 /// properties kept, with the reason. A dry run writes nothing. Running it again is safe.
 /// </para>
+/// <para>
+/// <c>POST /internal/privacy/erase-company</c> (PS-4.4), with the same key and internal-path rule, erases the whole
+/// company (the company exit): <c>{ companyId, dryRun, confirm }</c>, refused with a 400 by the package's
+/// <see cref="CompanyEraseRequest.Validate"/> (<c>dryRun</c> required; a real run needs <c>confirm</c> equal to
+/// <c>companyId</c>). It answers the package's <see cref="CompanyErasureResult"/> (<see cref="EstateCompanyEraser"/>): every
+/// row of the company in every collection, legal records too, and its photos and papers in zeronova-document-helper
+/// (deleted first). A real run that finds files while document-helper's internal door is not configured is a 503, and a
+/// refused or failed file delete a 502; nothing is erased then. Running it again is safe.
+/// </para>
 /// </summary>
 public static class PrivacyEndpoints
 {
     public const string Route = "/internal/privacy/export";
     public const string EraseRoute = "/internal/privacy/erase";
+    public const string EraseCompanyRoute = "/internal/privacy/erase-company";
     public const string KeyHeader = "X-Privacy-Key";
 
     /// <summary>At most this many phones and this many emails in one request.</summary>
@@ -62,6 +73,7 @@ public static class PrivacyEndpoints
     {
         app.MapPost(Route, ExportAsync).AllowAnonymous().ExcludeFromDescription();   // the key below is the gate, not a token
         app.MapPost(EraseRoute, EraseAsync).AllowAnonymous().ExcludeFromDescription();
+        app.MapPost(EraseCompanyRoute, EraseCompanyAsync).AllowAnonymous().ExcludeFromDescription();
         return app;
     }
 
@@ -101,6 +113,49 @@ public static class PrivacyEndpoints
         loggers.CreateLogger(typeof(PrivacyEndpoints).FullName!).LogInformation(
             "Privacy erase for a person ({Mode}): {Rows} rows in {Collections} collections.", dryRun ? "dry run" : "erased", result.Rows, result.Collections.Count);
         http.Response.Headers.CacheControl = "no-store";
+        return Results.Bytes(JsonSerializer.SerializeToUtf8Bytes(result, Readable), "application/json");
+    }
+
+    private static async Task<IResult> EraseCompanyAsync(HttpContext http, CompanyEraseRequest? body, IOptions<PrivacyOptions> options,
+        IMongoDatabase database, ILoggerFactory loggers, CancellationToken ct)
+    {
+        if (Gate(http, options) is { } refused)
+            return refused;
+        if (CompanyEraseRequest.Validate(body) is { } error)
+            return Results.BadRequest(new { error });
+        var company = body!.CompanyId!.Trim();
+        if (company.Length > 64)
+            return Results.BadRequest(new { error = "companyId is too long." });
+        var dryRun = body.DryRun!.Value;
+
+        var log = loggers.CreateLogger(typeof(PrivacyEndpoints).FullName!);
+        http.Response.Headers.CacheControl = "no-store";
+        var files = http.RequestServices.GetService<IDocumentFiles>() is { IsConfigured: true } documents ? new EstateFileEraser(documents, company) : null;
+        CompanyErasureResult result;
+        try
+        {
+            result = await EstateCompanyEraser.EraseAsync(database, files, company, dryRun, ct);
+        }
+        catch (InvalidOperationException) when (files is null)
+        {
+            // The package found files and had no file eraser: it threw before writing anything.
+            log.LogWarning("Company erase of {CompanyId} refused: it has files and Documents:InternalUrl or Documents:ServiceKey is not set. Nothing was erased.", company);
+            return Results.Json(new { error = "The company has files in zeronova-document-helper, and this service cannot delete them yet (Documents:InternalUrl and Documents:ServiceKey). Nothing was erased." },
+                statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
+        catch (HttpRequestException ex)
+        {
+            // Files go first: the rows that point at them are all still here for the next run.
+            log.LogWarning("Company erase of {CompanyId} stopped: zeronova-document-helper answered {Status} to the file delete. No row was erased.",
+                company, (int?)ex.StatusCode);
+            return Results.Json(new { error = "zeronova-document-helper did not delete the company's files, so no row was erased. Run the erase again." },
+                statusCode: StatusCodes.Status502BadGateway);
+        }
+
+        // Counts only: the company, never a name, phone, email or file name.
+        log.LogInformation(
+            "Company erase of {CompanyId} ({Mode}): {Rows} rows in {Collections} collections, {Files} files ({FilesErased} deleted, {Skipped} not document-helper's).",
+            company, dryRun ? "dry run" : "erased", result.Rows, result.Collections.Count, result.Collections.Sum(c => c.Files), result.FilesErased, files?.Skipped ?? 0);
         return Results.Bytes(JsonSerializer.SerializeToUtf8Bytes(result, Readable), "application/json");
     }
 
