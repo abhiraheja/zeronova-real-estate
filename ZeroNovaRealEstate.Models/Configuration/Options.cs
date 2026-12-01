@@ -185,3 +185,22 @@ public sealed class MediaOptions
     /// <summary>zeronova-media refuses keys shorter than 24 characters: such a value is a placeholder.</summary>
     public bool IsConfigured => !string.IsNullOrWhiteSpace(BaseUrl) && ClientKey.Trim().Length >= 24;
 }
+
+/// <summary>
+/// Config section <c>"DeletePurge"</c> (PS-2.4 of the privacy baseline): parties, requirements, visits and enquiries that
+/// staff deleted wait <see cref="Days"/> under "Deleted" for a restore; then the daily purge removes them for good, with
+/// the rows that hang off them (a requirement's matches and share links). Rows deleted before dates were kept (no
+/// <c>deletedAt</c>) are only counted, never touched. <see cref="Enabled"/> false stops the purge (deleted rows then stay).
+/// </summary>
+public sealed class DeletePurgeOptions
+{
+    public const string SectionName = "DeletePurge";
+
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>Days a deleted row waits before the purge removes it (the baseline's 30; at least 1).</summary>
+    public int Days { get; set; } = 30;
+
+    /// <summary><see cref="Days"/>, never below one day.</summary>
+    public int KeepDays => Math.Max(1, Days);
+}

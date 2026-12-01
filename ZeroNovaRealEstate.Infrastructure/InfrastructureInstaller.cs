@@ -58,6 +58,10 @@ public static class InfrastructureInstaller
         services.AddHostedService<RentReminderJob>();
         // Daily: watched requirements (D33) whose watch ended are closed.
         services.AddHostedService<WatchExpiryJob>();
+        // Daily (PS-2.4): parties, requirements, visits and enquiries deleted more than DeletePurge:Days ago go for good.
+        services.AddSingleton(configuration.GetSection(DeletePurgeOptions.SectionName).Get<DeletePurgeOptions>() ?? new DeletePurgeOptions());
+        services.AddScoped<Privacy.DeletedRowsPurge>();
+        services.AddHostedService<DeletePurgeJob>();
 
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton(configuration.GetSection(DocumentsOptions.SectionName).Get<DocumentsOptions>() ?? new DocumentsOptions());

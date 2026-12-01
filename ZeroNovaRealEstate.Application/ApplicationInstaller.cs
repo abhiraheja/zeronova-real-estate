@@ -65,6 +65,8 @@ public static class ApplicationInstaller
         // Videos (C4, D36): listings' videos in zeronova-media, kept in step by the status poll and media's events.
         services.AddScoped<Features.Videos.EstateVideoBook>();
         services.AddScoped<Features.Videos.MediaVideoEvents>();
+        // Staff delete (PS-2.4): who is on a legal record (a deal, tenancy, brokerage bill, ownership history) stays.
+        services.AddScoped<Features.Deleted.EstateLegalRecords>();
 
         return services;
     }
