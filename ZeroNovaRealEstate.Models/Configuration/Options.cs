@@ -51,7 +51,7 @@ public sealed class UsageOptions
 }
 
 /// <summary>
-/// Config section <c>"Privacy"</c>: the privacy doors <c>POST /internal/privacy/export</c> and <c>/erase</c> that ZeroNovaCore's privacy
+/// Config section <c>"Privacy"</c>: the privacy doors <c>POST /internal/privacy/export</c>, <c>/erase</c> and <c>/erase-company</c> that ZeroNovaCore's privacy
 /// requests hub calls (zeronova-core docs/privacy-requests.md). The key is Core's shared secret
 /// <c>zeronovacore--Privacy--ServiceKey</c>, read through <see cref="GoogleSecretManagerOptions.OptionalSharedSecrets"/>.
 /// It is not the usage key, because this door hands out personal data. Empty = the door is off (404).
@@ -107,6 +107,12 @@ public sealed class GraphqlOptions
 /// Config section <c>"Documents"</c> — zeronova-document-helper through its service door: this service's key
 /// (<see cref="ServiceKey"/>, secret <c>zeronovarealestate--Documents--ServiceKey</c>, the same value as
 /// <c>zeronovadocs--ServiceKeys--realestate</c>) and the company it works for. Property photos and papers live there.
+/// <para>
+/// The company erase (PS-4.4) deletes the company's files through document-helper's internal door
+/// <c>POST /internal/documents/delete</c>, which answers only on the network's own name, never on the public
+/// <see cref="Url"/>: so it uses <see cref="InternalUrl"/> (<c>http://zeronova-document-helper:8080</c>). Without it (or
+/// without the key) a real company erase that finds files is refused and nothing is erased.
+/// </para>
 /// </summary>
 public sealed class DocumentsOptions
 {
@@ -114,9 +120,15 @@ public sealed class DocumentsOptions
 
     public string Url { get; set; } = string.Empty;
 
+    /// <summary>document-helper on the network's own name, for its internal doors. Plain config, no secret.</summary>
+    public string InternalUrl { get; set; } = string.Empty;
+
     public string ServiceKey { get; set; } = string.Empty;
 
     public bool IsConfigured => !string.IsNullOrWhiteSpace(Url) && !string.IsNullOrWhiteSpace(ServiceKey);
+
+    /// <summary>The company erase can delete files: <see cref="InternalUrl"/> and <see cref="ServiceKey"/> are set.</summary>
+    public bool CanDeleteFiles => !string.IsNullOrWhiteSpace(InternalUrl) && !string.IsNullOrWhiteSpace(ServiceKey);
 }
 
 /// <summary>

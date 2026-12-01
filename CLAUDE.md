@@ -43,6 +43,8 @@ ZeroNovaRealEstate.Tests/          xUnit + Mongo2Go, the real handlers
 - **Staff delete is soft, with a day** (PS-2.4, design §9): `SoftDeleteAsync` sets `deletedAt` / `deletedBy`; the daily
   purge removes rows older than `DeletePurge:Days`. A person or requirement on a deal, tenancy or brokerage bill is a
   legal record and is never deleted (`EstateLegalRecords`).
+- **Company exit** (PS-4.4, design §12): `POST /internal/privacy/erase-company` deletes every row of the company in every
+  collection, legal records too, after its photos and papers in zeronova-document-helper (`Documents:InternalUrl`).
 - Money and sizes are `Decimal128` in Mongo (range queries). Sizes keep their unit and a sq ft value.
 - Logs and traces (T00b): `builder.AddZeroNovaObservability()` from `ZeroNova_Packages.Observability` — JSON logs for
   Cloud Logging, redacted; OTel traces when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (zeronova-k8s `docs/observability.md`).

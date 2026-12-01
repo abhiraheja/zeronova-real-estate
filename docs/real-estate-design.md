@@ -481,3 +481,46 @@ comes to one endpoint and only the body says which field it calls.
   made-up addresses; the per-link limit still holds. The address is never logged or stored.
 - Not limited: the share and website reads, and the video playback fields (a short play grant; the website's is called
   by the site's server, one address for all its visitors). A captcha is not part of this step.
+
+## 12. Erasing a company (PS-4.4, the company exit)
+
+When a company leaves ZeroNova, Core's exit flow (zeronova-core, PS-4.4: 30 days of `CLOSING` with the export open,
+then a dry run across services and a super admin's confirm) calls every service's `POST /internal/privacy/erase-company`.
+This service's door sits beside the person's erase: the same `X-Privacy-Key`, the same internal-path rule (a 404 on a
+public host), 404 when no key is configured, 401 for a missing or wrong key.
+
+- **Body:** `{ companyId, dryRun, confirm }` (the package's `CompanyEraseRequest`). 400 without a body, without a
+  `companyId`, without `dryRun` (never taken as a real run), or on a real run whose `confirm` is not `companyId`
+  character for character (it guards against a wrong id). `confirm` is not needed on a dry run.
+- **Answer:** the package's `CompanyErasureResult`, `{ service: "realestate", dryRun, filesErased, collections: [{
+  collection, rows, files }] }` (collections with no rows left out), `no-store`. A dry run writes nothing, deletes no
+  file and gives the counts a real run would.
+- **Rows** (`EstateCompanyEraser`, the package's `CompanyEraser` on `EstateDataMap.CompanyMap`): every row whose
+  `companyId` is the company, in **every** collection of the map — deals, tenancies, brokerage bills, properties and
+  minimised parties too: the company is leaving and the export window was its chance — and in every other collection of
+  the database (listed at run time, views and `system.*` left out), so an old or future collection without a map entry
+  still loses the company's rows. The messaging outbox and inbox hold no `companyId` (transport records with a TTL), so
+  they find nothing.
+- **Files first.** The photos and papers in zeronova-document-helper (`EstateDataMap.CompanyFiles`): `re_properties`
+  `photos.key`, `re_projects` `photos.key`, `brochure.key`, `sitePlan.key`, `updates.photos.key`, `re_unit_types`
+  `floorPlan.key`, `re_tenancies` `policeDocument.key`. A public file is stored as its full address and a private one as
+  its key; `EstateFileEraser` turns both into the key (`zeronova.real-estate.ai/<type>/…`) and calls document-helper's
+  `POST /internal/documents/delete` (`DocumentFilesClient`: this service's key in `x-service-key`, the company in
+  `x-company-id`, 200 keys a call). A value that is not a document-helper file (a link typed by hand) or a key of another
+  feature is not sent (document-helper refuses a whole call for one key the service may not delete); the log line
+  counts them. The same file on several rows (a unit's copied project photos) is sent once. `filesErased` is
+  document-helper's `deleted` (keys that had files; a key already gone counts as missing, not an error).
+- **Nothing is erased when the files cannot go.** A real run that finds files while `Documents:InternalUrl` or
+  `Documents:ServiceKey` is not set answers **503**; a refused or failed delete at document-helper answers **502**. The
+  files go before any row, so the rows that point at them are still there for the next run.
+- **Idempotent:** a second run finds nothing and calls document-helper with nothing.
+- **Logs:** one line with the company id and the counts, never a name, phone, email or file name.
+- **Configuration** (before the first real run with files):
+  - here: `Documents:InternalUrl` = document-helper on the network's own name (`http://zeronova-document-helper:8080`;
+    the public `Documents:Url` is not served the internal door) and `Documents:ServiceKey` (secret
+    `zeronovarealestate--Documents--ServiceKey`, the same value as document-helper's `zeronovadocs--ServiceKeys--realestate`);
+  - in zeronova-document-helper: `ServiceFiles__realestate__0=real-estate`. The app files every real-estate upload under
+    the feature `real-estate` (`project="real-estate"`), but document-helper lets a service delete only its own name's
+    feature (`realestate`) unless this lists it; without it every delete is a 403 and the erase stops with a 502.
+- **Videos** (`re_videos`) are rows here and go with the rest; the videos themselves live in zeronova-media (account =
+  the company) and this door does not delete them (open: a company erase in zeronova-media, called by Core).

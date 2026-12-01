@@ -65,6 +65,8 @@ public static class InfrastructureInstaller
 
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton(configuration.GetSection(DocumentsOptions.SectionName).Get<DocumentsOptions>() ?? new DocumentsOptions());
+        // The company erase (PS-4.4) deletes the company's photos and papers through document-helper's internal door.
+        services.AddHttpClient<Documents.IDocumentFiles, Documents.DocumentFilesClient>(http => http.Timeout = TimeSpan.FromSeconds(60));
         services.AddSingleton(configuration.GetSection(ShareOptions.SectionName).Get<ShareOptions>() ?? new ShareOptions());
         // Limits step L5: the company's package limits, from Core's company events, and the kill switch.
         services.AddSingleton(configuration.GetSection(LimitOptions.SectionName).Get<LimitOptions>() ?? new LimitOptions());

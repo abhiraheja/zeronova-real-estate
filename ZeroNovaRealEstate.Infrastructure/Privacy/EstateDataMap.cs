@@ -138,6 +138,33 @@ public static class EstateDataMap
         [PersonDataSource.Export(Properties, typeof(PropertyDocument), "Owners' phones", [new PersonMatch.Phone("ownerPhones")], erase: PersonErasure.RemoveEntries)],
         []);
 
+    /// <summary>
+    /// The elements that hold the company's files in zeronova-document-helper (what the app's upload answered: a public
+    /// address or a private key), by collection. Only the company erase deletes them (<see cref="CompanyMap"/>): a
+    /// person's erase keeps the dealer's stock and its photos.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string[]> CompanyFiles = new Dictionary<string, string[]>
+    {
+        // A project's units copy its photos and the floor plan: the same files, deleted once.
+        [Properties] = ["photos.key"],
+        [MongoCollectionNames.For(typeof(ProjectDocument))] = ["photos.key", "brochure.key", "sitePlan.key", "updates.photos.key"],
+        [MongoCollectionNames.For(typeof(UnitTypeDocument))] = ["floorPlan.key"],
+        [MongoCollectionNames.For(typeof(TenancyDocument))] = ["policeDocument.key"],
+    };
+
+    /// <summary>
+    /// The company exit (PS-4.4, <see cref="EstateCompanyEraser"/>): every source of <see cref="Map"/> — legal records
+    /// too, the company is leaving and the export was its chance — with the file elements of <see cref="CompanyFiles"/>.
+    /// The package's company eraser reads file elements only from Export sources, so a source with files is marked Export
+    /// here; this map is never used for a person's export or erase.
+    /// </summary>
+    public static readonly PersonDataMap CompanyMap = Map with
+    {
+        Sources = Map.Sources
+            .Select(s => CompanyFiles.TryGetValue(s.Collection, out var files) ? s with { Use = PersonDataUse.Export, FileElements = files } : s)
+            .ToList(),
+    };
+
     private static PersonDataMap PartiesBy(PersonErasure erase) => new(Map.Service,
         [PersonDataSource.Export(Parties, typeof(PartyDocument), PartiesTitle, [new PersonMatch.ById()], erase: erase)],
         []);
