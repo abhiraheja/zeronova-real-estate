@@ -24,7 +24,7 @@ builder.Services.AddPrivacyEndpoint(builder.Configuration);
 
 var app = builder.Build();
 
-// The machine doors (/internal/usage, /internal/privacy/export) answer only on the network's own name (http://zeronova-real-estate:8080), never on a public
+// The machine doors (/internal/usage, /internal/privacy/export and /erase) answer only on the network's own name (http://zeronova-real-estate:8080), never on a public
 // host such as realestate-dev.zrnova.com: there they are a 404 (PS-1.4, ZeroNovaPackages InternalPaths).
 app.UseInternalPathsOnInternalHostsOnly();
 
@@ -34,7 +34,7 @@ app.UseAuthorization();
 app.MapGet("/", () => "zeronova-real-estate").AllowAnonymous();
 app.MapHealthChecks("/health").AllowAnonymous();
 app.MapUsageEndpoints();   // GET /internal/usage — Core's company insights and Usage page, gated by the usage key
-app.MapPrivacyEndpoints(); // POST /internal/privacy/export — Core's privacy requests, gated by the privacy key
+app.MapPrivacyEndpoints(); // POST /internal/privacy/export and /erase — Core's privacy requests, gated by the privacy key
 
 app.MapGraphQL();
 
