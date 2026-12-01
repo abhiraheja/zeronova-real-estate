@@ -51,7 +51,7 @@ public sealed class UsageOptions
 }
 
 /// <summary>
-/// Config section <c>"Privacy"</c>: the privacy door <c>POST /internal/privacy/export</c> that ZeroNovaCore's privacy
+/// Config section <c>"Privacy"</c>: the privacy doors <c>POST /internal/privacy/export</c> and <c>/erase</c> that ZeroNovaCore's privacy
 /// requests hub calls (zeronova-core docs/privacy-requests.md). The key is Core's shared secret
 /// <c>zeronovacore--Privacy--ServiceKey</c>, read through <see cref="GoogleSecretManagerOptions.OptionalSharedSecrets"/>.
 /// It is not the usage key, because this door hands out personal data. Empty = the door is off (404).
