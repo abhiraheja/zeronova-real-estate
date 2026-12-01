@@ -132,14 +132,28 @@ public sealed class DocumentsOptions
 }
 
 /// <summary>
-/// Config section <c>"Encryption"</c> — Core's master key (base64, 32 bytes, from Secret Manager): owners' and buyers'
-/// Aadhaar and PAN are sealed with it (D11). A missing or placeholder key leaves them unsaved, never the service down.
+/// Config section <c>"Encryption:Reseal"</c> — the re-seal job (PS-5.6). The keys themselves are the rest of the
+/// <c>"Encryption"</c> section, bound as the package's <c>SecretKeyOptions</c>: <c>Key</c> (version 1, the master key from
+/// Secret Manager: owners' and buyers' Aadhaar and PAN and the dealer's PAN are sealed with it, D11 / PS-5.9),
+/// <c>Keys:&lt;N&gt;</c> (more versions) and <c>PrimaryVersion</c> (default 1). A missing or placeholder key leaves them
+/// unsaved, never the service down.
+/// <para>
+/// The job runs once when the service starts, only with <see cref="Enabled"/>. It moves every sealed value of this
+/// service (<c>EstateSecretTargets</c>) to the primary key version; with <see cref="DryRun"/> it only counts.
+/// </para>
 /// </summary>
-public sealed class EncryptionOptions
+public sealed class SecretResealOptions
 {
-    public const string SectionName = "Encryption";
+    public const string SectionName = "Encryption:Reseal";
 
-    public string Key { get; set; } = string.Empty;
+    /// <summary>Default false: nothing runs.</summary>
+    public bool Enabled { get; set; }
+
+    /// <summary>Default true: count only, write nothing. A real run needs <c>false</c> set on purpose.</summary>
+    public bool DryRun { get; set; } = true;
+
+    /// <summary>Rows read per batch (1–10 000). Default 200.</summary>
+    public int BatchSize { get; set; } = 200;
 }
 
 /// <summary>Config section <c>"Share"</c> — the app's public address; a share link is <c>{BaseUrl}/p/{token}</c>.</summary>

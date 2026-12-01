@@ -13,6 +13,7 @@
     <ProjectReference Include="../ZeroNovaRealEstate.PubSub/ZeroNovaRealEstate.PubSub.csproj" />
     <ProjectReference Include="../../ZeroNovaPackages/ZeroNova-Packages.Messaging/ZeroNova-Packages.Messaging.csproj" />
     <ProjectReference Include="../../ZeroNovaPackages/ZeroNova-Packages.Privacy/ZeroNova-Packages.Privacy.csproj" />
+    <ProjectReference Include="../../ZeroNovaPackages/ZeroNova-Packages.Security.Mongo/ZeroNova-Packages.Security.Mongo.csproj" />
   </ItemGroup>
 
   <ItemGroup>

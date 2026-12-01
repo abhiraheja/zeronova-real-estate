@@ -464,6 +464,18 @@ sealed value:
   and the update matches only while the row still holds that same clear PAN (zero data loss, safe on every replica at
   once). Idempotent: a second run finds nothing. No key: nothing changes, the count is logged. A value that is not a
   PAN, or a row with no company, is left in clear and counted. Logs: counts and settings ids only.
+- **Key versions** (PS-5.6). The protector is built from the whole `Encryption` section, still "or none"
+  (`InfrastructureInstaller.SecretProtectorOrNone`): `Encryption:Key` (version 1), `Encryption:Keys:<N>` (secret
+  `zeronovarealestate--Encryption--Keys--2`, read with the service's other own secrets) and `Encryption:PrimaryVersion`
+  (default 1). Only `Key` set = exactly as before. A missing or unusable key (a placeholder, not base64 32 bytes, a
+  primary version without its key) keeps the service up and refuses only the identity numbers, as before.
+- **Re-seal job** (`SecretResealJob`, once at start): runs only with `Encryption:Reseal:Enabled` (default `false`), as
+  a dry run unless `Encryption:Reseal:DryRun` is `false` (default `true`), `BatchSize` 200. It moves `re_parties.aadhaarSealed`,
+  `re_parties.panSealed` and `re_settings.dealerPanSealed` to the primary version with the package's `MongoSecretResealer`.
+  The owner of each is the row's `companyId`: every value was sealed for the active company (`SavePartyHandler`,
+  `SaveEstateSettingsHandler`) or the row's company (`DealerPanSealing`), and the repositories pin a row to that company.
+  Soft-deleted rows are re-sealed too. The `…Last4` values are not touched. Logs: counts only. Rotation runbook:
+  ZeroNovaPackages README, *Security: key versions and rotation*.
 
 **Share-page limit per address** (PS-5.8). `ZeroNova_enquireEstateShare` is the one anonymous write here. On top of its
 per-link limit (`Share:EnquiriesPerHour`, 5), each enquiry takes a permit per client address from `PublicWriteLimiter`
