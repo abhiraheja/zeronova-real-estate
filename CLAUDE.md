@@ -17,9 +17,9 @@ zeronova-study.
 
 ```
 ZeroNovaRealEstate.Api/            Program, Supabase auth, [RequirePermission], GraphQL (Graphql/EstateResolvers.cs)
-ZeroNovaRealEstate.Application/    Features/{Properties,Parties,Requirements,Matching,Enquiries,Customers,Videos,Settings,Common}, interfaces
+ZeroNovaRealEstate.Application/    Features/{Properties,Parties,Requirements,Matching,Enquiries,Customers,Videos,Settings,Deleted,Common}, interfaces
 ZeroNovaRealEstate.Domain/         Documents (re_* collections)
-ZeroNovaRealEstate.Infrastructure/ repositories, indexes, the hold sweep, installers
+ZeroNovaRealEstate.Infrastructure/ repositories, indexes, the hold sweep, the delete purge, the privacy map, installers
 ZeroNovaRealEstate.Models/         DTOs, inputs, enums, permissions (EstatePermissions), options, events
 ZeroNovaRealEstate.PubSub/         producers (agents' bells, contacts and enquiries for zeronova-lead), the lead-enquiry consumer
 ZeroNovaRealEstate.Tests/          xUnit + Mongo2Go, the real handlers
@@ -38,6 +38,9 @@ ZeroNovaRealEstate.Tests/          xUnit + Mongo2Go, the real handlers
   placeholder key keeps the service up and refuses only the identity numbers.
 - **Videos live in zeronova-media** (client `real-estate`, D36): never store or return a playable URL; a grant is asked
   per play. A missing `Media:ClientKey` keeps the service up and refuses only the video operations.
+- **Staff delete is soft, with a day** (PS-2.4, design §9): `SoftDeleteAsync` sets `deletedAt` / `deletedBy`; the daily
+  purge removes rows older than `DeletePurge:Days`. A person or requirement on a deal, tenancy or brokerage bill is a
+  legal record and is never deleted (`EstateLegalRecords`).
 - Money and sizes are `Decimal128` in Mongo (range queries). Sizes keep their unit and a sq ft value.
 - Logs and traces (T00b): `builder.AddZeroNovaObservability()` from `ZeroNova_Packages.Observability` — JSON logs for
   Cloud Logging, redacted; OTel traces when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (zeronova-k8s `docs/observability.md`).

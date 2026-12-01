@@ -17,6 +17,8 @@ namespace ZeroNovaRealEstate.Infrastructure.Privacy;
 /// <item>Aadhaar and PAN are kept sealed (<c>aadhaarSealed</c>, <c>panSealed</c>): the file gives the last 4 characters
 /// only, never the sealed value (the package drops every <c>…Sealed</c> element).</item>
 /// </list>
+/// A row staff deleted (PS-2.4, <c>deletedAt</c>) is still the person's until the purge removes it; who deleted it
+/// (<c>deletedBy</c>) is left out.
 /// Agreements are built on demand and never stored. <c>PrivacyTests</c> runs the package's check, so a new collection
 /// cannot be forgotten: add it to the right list with its reason.
 /// </summary>
@@ -32,20 +34,23 @@ public static class EstateDataMap
 
     private static PersonMatch.Id Id(string path) => new(path);
 
+    /// <summary>The staff member who deleted a row (PS-2.4) — staff data, never in a person's file.</summary>
+    private const string DeletedBy = "deletedBy";
+
     public static readonly PersonDataMap Map = new("realestate",
     [
         // ── The person ──────────────────────────────────────────────────────────────────────────────────
-        Export<PartyDocument>("You in the dealer's records", [new PersonMatch.ById(), .. ByContactDetails]),
+        Export<PartyDocument>("You in the dealer's records", [new PersonMatch.ById(), .. ByContactDetails], omit: [DeletedBy]),
         Export<CustomerDocument>("Your customer summary", [new PersonMatch.Phone("phone"), new PersonMatch.Phone("partyPhone"), Id("contactId"), Id("leadIds"), Id("partyIds")],
             omit: ["agentId", "agentName", "agentIds", "agents", "totals", "searchText"]),
 
         // ── Looking for a property ──────────────────────────────────────────────────────────────────────
         Export<EnquiryDocument>("Your enquiries", [new PersonMatch.Phone("phone"), new PersonMatch.Email("email"), Id("leadId"), Id("contactId")],
-            omit: ["agentId", "agentName", "shareToken", "searchText"]),
-        Export<RequirementDocument>("What you are looking for", [new PersonMatch.Phone("leadPhone"), Id("leadId"), Id("contactId")], omit: ["agentId"]),
-        Export<MatchDocument>("Properties suggested to you", [Id("requirementId")], omit: ["agentId"]),
-        Export<ShareDocument>("Property lists shared with you", [Id("requirementId")]),
-        Export<VisitDocument>("Site visits", [new PersonMatch.Phone("leadPhone"), Id("leadId"), Id("contactId"), Id("requirementId")], omit: ["agentId"]),
+            omit: ["agentId", "agentName", "shareToken", "searchText", DeletedBy]),
+        Export<RequirementDocument>("What you are looking for", [new PersonMatch.Phone("leadPhone"), Id("leadId"), Id("contactId")], omit: ["agentId", DeletedBy]),
+        Export<MatchDocument>("Properties suggested to you", [Id("requirementId")], omit: ["agentId", DeletedBy]),
+        Export<ShareDocument>("Property lists shared with you", [Id("requirementId")], omit: [DeletedBy]),
+        Export<VisitDocument>("Site visits", [new PersonMatch.Phone("leadPhone"), Id("leadId"), Id("contactId"), Id("requirementId")], omit: ["agentId", DeletedBy]),
 
         // ── Deals and what you own or rent ──────────────────────────────────────────────────────────────
         // Witnesses are third people: their names and addresses stay out. Other parties stay as ids.

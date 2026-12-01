@@ -15,7 +15,8 @@ builders; the dealer's daily problem is managing properties, finding them, keepi
 customer who came when the right property was not there yet; agreements must be made ready, **in Word, always
 editable**; owners and buyers can each be several people.
 
-Contents: 1 components · 2 decisions · 3 build order · 4 M1 in detail · 5 later phases · 6 open items · 7 projects.
+Contents: 1 components · 2 decisions · 3 build order · 4 M1 in detail · 5 later phases · 6 open items · 7 projects ·
+8 staff notifications · 9 staff delete, restore and purge.
 
 ## 1. Components
 
@@ -343,3 +344,61 @@ bell is logged with ids only and never fails the save.
 and "Add enquiry" as `lead-captured-enquiry` on `lead-captured` (`LeadCapturedEnquiryEvent`, metadata `product`,
 `propertyId` / `projectId` / `unitTypeId`, `requirementId`, `agentId`), website forms straight from zeronova-cms — and
 zeronova-lead rings `ENQUIRY_RECEIVED` / `LEAD_CREATED` for each. This service sends no new-enquiry bell of its own.
+
+## 9. Staff delete, restore and purge (PS-2.4 of the privacy baseline)
+
+Staff delete **parties, requirements, visits and enquiries** (the privacy baseline's PS-2.4, `marketing/knowledge-base/
+privacy-security-baseline.md`; the shared contract for real estate, dispatch and lead). Before this, none of them could
+be deleted.
+
+- **Soft, with a day.** A delete sets `isDeleted`, `deletedAt` and `deletedBy` (`CompanyRepositoryBase.SoftDeleteAsync`;
+  both elements live on `DocumentBase`, written only when set). The repositories leave deleted rows out of every read,
+  so the row leaves every list, count, search, match (`MatchEngine` reads only live requirements), dashboard, demand
+  report, Customers list, share page, visit reminder and WhatsApp/match message at once.
+- **A requirement takes its matches and share links with it** (same `deletedAt`): its share pages stop opening, and a
+  restore brings them back and matches it against the stock again (a property added meanwhile is matched).
+- **The Customers list** (`re_customers`) is a summary built from these rows, never a record of its own: a delete or
+  restore refreshes the customer (`CustomerBook`), and a customer with nothing left drops out. It has no delete.
+- **Legal records stay.** Deals, tenancies and brokerage bills are never deleted by staff, and neither is what is on
+  them (`EstateLegalRecords`):
+  - a person on a deal (seller, buyer, or payer of a payment), a tenancy (landlord, tenant), a brokerage bill or a live
+    property's ownership history: *"{name} is on deal D-0001, which is kept as a legal record, so this person cannot
+    be deleted."* (the same for "a tenancy of P-0001", "brokerage bill BR/…", "the ownership history of P-0001");
+  - a current owner: *"{name} owns P-0001. Remove them from the property's owners first, then delete them."*;
+  - a requirement a deal was made from: *"This requirement became deal D-0001, which is kept as a legal record, so the
+    requirement stays. Close it instead of deleting it."*;
+  - the customer's visits and enquiries are not part of a deal's record and can be deleted.
+- **Restore** works until the purge runs. Nothing here can clash on a restore: these collections have no unique key a
+  live row could have taken meanwhile (parties have no unique phone; an enquiry's `ref` and number and a match's pair
+  stay taken by the deleted row, so the same capture is never kept twice).
+- **Purge** (`DeletedRowsPurge`, `DeletePurgeJob`, daily and at start): rows whose `deletedAt` is more than
+  `DeletePurge:Days` (30) old are removed for good — a requirement with its matches and share links. A row deleted
+  before dates were kept (no `deletedAt`) is only counted in the log line, never touched. A party or requirement found
+  on a legal record is kept and logged. `DeletePurge:Enabled` = false stops the job. Every replica runs it, as the
+  other jobs here (this service has no job lock): the purge is idempotent.
+- **Properties and projects** keep their own delete (no `deletedAt`, no restore): the purge never touches them, and
+  their photos and papers in zeronova-document-helper are not deleted (a follow-up, with a file eraser).
+- **Lead and contacts.** zeronova-lead has no message for "this person or enquiry was deleted" (only
+  `contact-upsert-requested` and `lead-captured-enquiry-updated`), so nothing is sent yet; a deleted person is no longer
+  sent on later saves (a follow-up when lead has such a message).
+- **Privacy export:** a deleted row is still the person's until it is purged; `deletedBy` (staff) is left out of the file.
+
+| Field | Args | Permission | Returns |
+|---|---|---|---|
+| `ZeroNova_deleteEstateParty` | `partyId` | (PPRM or PRQM) and POWV | `Boolean` |
+| `ZeroNova_restoreEstateParty` | `partyId` | (PPRM or PRQM) and POWV | `PartyDto` |
+| `ZeroNova_estateDeletedParties` | `search`, `skip`, `take` | (PPRM or PRQM) and POWV | `EstateDeletedPageDto` |
+| `ZeroNova_deleteEstateRequirement` | `requirementId` | PRQM (own; anyone's with PRQV) | `Boolean` |
+| `ZeroNova_restoreEstateRequirement` | `requirementId` | PRQM (own; anyone's with PRQV) | `RequirementDto` |
+| `ZeroNova_estateDeletedRequirements` | `search`, `skip`, `take` | PRQM (own; all with PRQV) | `EstateDeletedPageDto` |
+| `ZeroNova_deleteEstateVisit` | `visitId` | PRQM (own; anyone's with PRQV) | `Boolean` |
+| `ZeroNova_restoreEstateVisit` | `visitId` | PRQM (own; anyone's with PRQV) | `VisitDto` |
+| `ZeroNova_estateDeletedVisits` | `search`, `skip`, `take` | PRQM (own; all with PRQV) | `EstateDeletedPageDto` |
+| `ZeroNova_deleteEstateEnquiry` | `enquiryId` | PRQM (own; anyone's with PRQV) | `Boolean` |
+| `ZeroNova_restoreEstateEnquiry` | `enquiryId` | PRQM (own; anyone's with PRQV) | `EnquiryDto` |
+| `ZeroNova_estateDeletedEnquiries` | `search`, `skip`, `take` | PRQM (own; all with PRQV) | `EstateDeletedPageDto` |
+
+Each entity keeps the permission that saves it; the "Deleted" list and restore use the same as the delete. A "Deleted"
+page is `{ total, items: [{ id, title, detail, phone, agentId, deletedAt, deletedByName, purgeAfter }] }`, the most
+recently deleted first (`take` up to 200, 50 by default); `search` is a name or phone digits (enquiries: as on the
+Enquiries screen). `purgeAfter` is null for a row deleted before dates were kept.

@@ -24,6 +24,20 @@ public abstract class DocumentBase : IDocumentBase
     public bool IsDeleted { get; set; }
 
     /// <summary>
+    /// When staff deleted the row (PS-2.4 of the privacy baseline): it then waits under "Deleted" for its restore, and the
+    /// daily purge removes it for good once <c>DeletePurge:Days</c> have passed. Null on a live row, and on one deleted
+    /// before dates were kept — the purge never touches those.
+    /// </summary>
+    [BsonElement("deletedAt")]
+    [BsonIgnoreIfNull]
+    public DateTime? DeletedAt { get; set; }
+
+    /// <summary>Who deleted the row (with <see cref="DeletedAt"/>).</summary>
+    [BsonElement("deletedBy")]
+    [BsonIgnoreIfNull]
+    public ChangedByModel? DeletedBy { get; set; }
+
+    /// <summary>
     /// Optimistic-concurrency stamp. <c>UpdateAsync</c> only replaces the document if the stored
     /// version is still the one it was read at, then writes the next one — so two concurrent edits
     /// cannot silently overwrite each other (a whole-document <c>ReplaceOne</c> otherwise would).

@@ -22,6 +22,15 @@ public interface ICompanyRepositoryBase<TDocument> where TDocument : CompanyDocu
     Task<string> UpdateAsync(TDocument document, CancellationToken ct = default, string? companyId = null);
     Task<string> DeleteAsync(string id, CancellationToken ct = default, string? companyId = null);
 
+    /// <summary>
+    /// Staff delete (PS-2.4): the company's live rows matching <paramref name="predicate"/> get <c>isDeleted</c>,
+    /// <c>deletedAt</c> = <paramref name="at"/> and <c>deletedBy</c> = the caller. How many changed.
+    /// </summary>
+    Task<long> SoftDeleteAsync(Expression<Func<TDocument, bool>> predicate, DateTime at, CancellationToken ct = default, string? companyId = null);
+
+    /// <summary>The company's deleted rows matching <paramref name="predicate"/> come back: <c>deletedAt</c> and <c>deletedBy</c> go. How many changed.</summary>
+    Task<long> RestoreAsync(Expression<Func<TDocument, bool>> predicate, CancellationToken ct = default, string? companyId = null);
+
     IQueryable<TDocument> GetDocuments(bool includeDeleted = false, string? companyId = null);
     IQueryable<TDocument> GetDocument(string id, bool includeDeleted = false, string? companyId = null);
     IQueryable<TDocument> GetDocuments(

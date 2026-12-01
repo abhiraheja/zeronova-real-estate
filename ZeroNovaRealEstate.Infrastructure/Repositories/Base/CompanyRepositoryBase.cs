@@ -73,6 +73,35 @@ public abstract class CompanyRepositoryBase<TDocument> : ICompanyRepositoryBase<
         return id;
     }
 
+    public async Task<long> SoftDeleteAsync(Expression<Func<TDocument, bool>> predicate, DateTime at, CancellationToken ct = default, string? companyId = null)
+    {
+        var tenant = ResolveCompanyId(companyId);
+        var f = Builders<TDocument>.Filter;
+        var stamp = Stamp();
+        var result = await Collection.UpdateManyAsync(f.Where(predicate) & f.Eq(d => d.CompanyId, tenant) & f.Eq(d => d.IsDeleted, false),
+            Builders<TDocument>.Update
+                .Set(d => d.IsDeleted, true)
+                .Set(d => d.DeletedAt, at)
+                .Set(d => d.DeletedBy, stamp)
+                .Set(d => d.UpdatedBy, stamp)
+                .Inc(d => d.Version, 1), cancellationToken: ct);
+        return result.ModifiedCount;
+    }
+
+    public async Task<long> RestoreAsync(Expression<Func<TDocument, bool>> predicate, CancellationToken ct = default, string? companyId = null)
+    {
+        var tenant = ResolveCompanyId(companyId);
+        var f = Builders<TDocument>.Filter;
+        var result = await Collection.UpdateManyAsync(f.Where(predicate) & f.Eq(d => d.CompanyId, tenant) & f.Eq(d => d.IsDeleted, true),
+            Builders<TDocument>.Update
+                .Set(d => d.IsDeleted, false)
+                .Unset(d => d.DeletedAt)
+                .Unset(d => d.DeletedBy)
+                .Set(d => d.UpdatedBy, Stamp())
+                .Inc(d => d.Version, 1), cancellationToken: ct);
+        return result.ModifiedCount;
+    }
+
     public IQueryable<TDocument> GetDocuments(bool includeDeleted = false, string? companyId = null)
     {
         var tenant = ResolveCompanyId(companyId);

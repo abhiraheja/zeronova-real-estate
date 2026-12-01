@@ -73,6 +73,12 @@ public sealed class SchemaTests
             "typicalDays: Int", "hint: String", "step: Int", "rural: Boolean", "state: String", "warnings: [String!]!",
             // Review fixes 2026-11-11: scheduled price lists, the typed TDS, clearing a party's residency or gender.
             "scheduled: Boolean!", "scheduledPriceList: PriceListDto", "tdsManual: Boolean!", "clearResidency: Boolean", "clearGender: Boolean",
+            // PS-2.4: staff delete, the "Deleted" lists and restore.
+            "ZeroNova_deleteEstateParty(", "ZeroNova_restoreEstateParty(", "ZeroNova_estateDeletedParties(",
+            "ZeroNova_deleteEstateRequirement(", "ZeroNova_restoreEstateRequirement(", "ZeroNova_estateDeletedRequirements(",
+            "ZeroNova_deleteEstateVisit(", "ZeroNova_restoreEstateVisit(", "ZeroNova_estateDeletedVisits(",
+            "ZeroNova_deleteEstateEnquiry(", "ZeroNova_restoreEstateEnquiry(", "ZeroNova_estateDeletedEnquiries(",
+            "EstateDeletedPageDto", "EstateDeletedRowDto", "purgeAfter: DateTime", "deletedByName: String",
         })
             Assert.Contains(field, sdl);
 
