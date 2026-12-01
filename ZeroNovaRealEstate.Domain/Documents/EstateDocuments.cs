@@ -40,6 +40,13 @@ public sealed class PartyDocument : CompanyDocumentBase
 
     /// <summary>For the stamp duty estimate (C5).</summary>
     [BsonElement("gender")] [BsonRepresentation(BsonType.String)] [BsonIgnoreIfNull] public PartyGender? Gender { get; set; }
+
+    /// <summary>
+    /// When a privacy erase (PS-3.2) minimised this person because they are on a legal record: their phone, WhatsApp, email
+    /// and lead and contact links were removed; the name, relative's name, address and sealed Aadhaar/PAN stay for the
+    /// agreement. Null otherwise.
+    /// </summary>
+    [BsonElement("minimisedAt")] [BsonIgnoreIfNull] public DateTime? MinimisedAt { get; set; }
 }
 
 /// <summary>What a buyer or tenant wants (design 4.4). Sizes in sq ft as well as entered; localities as keys for matching.</summary>

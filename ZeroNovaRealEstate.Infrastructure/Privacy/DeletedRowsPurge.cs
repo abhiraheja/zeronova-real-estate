@@ -42,7 +42,7 @@ public sealed class DeletedRowsPurge(IMongoDatabase database, DeletePurgeOptions
         var cutoff = clock.GetUtcNow().UtcDateTime.AddDays(-options.KeepDays);
 
         var dueParties = await DueIdsAsync<PartyDocument>(cutoff, ct);
-        var keptParties = await PartiesOnLegalRecordsAsync(dueParties, ct);
+        var keptParties = await EstateLegalParties.FindAsync(database, dueParties, companyId: null, ct);
         var parties = await DeleteDueAsync<PartyDocument>(dueParties.Except(keptParties).ToList(), cutoff, ct);
 
         var dueRequirements = await DueIdsAsync<RequirementDocument>(cutoff, ct);
@@ -108,30 +108,6 @@ public sealed class DeletedRowsPurge(IMongoDatabase database, DeletePurgeOptions
     /// <summary>Deleted before dates were kept: counted, never touched.</summary>
     private Task<long> UndatedAsync<T>(CancellationToken ct) where T : DocumentBase =>
         Of<T>().CountDocumentsAsync(Builders<T>.Filter.Eq(d => d.IsDeleted, true) & Builders<T>.Filter.Eq(d => d.DeletedAt, null), cancellationToken: ct);
-
-    /// <summary>The parties among <paramref name="ids"/> on a deal, tenancy, brokerage bill, or a live property's owners or history.</summary>
-    private async Task<HashSet<string>> PartiesOnLegalRecordsAsync(IReadOnlyList<string> ids, CancellationToken ct)
-    {
-        var kept = new HashSet<string>();
-        foreach (var chunk in ids.Chunk(Chunk))
-        {
-            var deals = Builders<DealDocument>.Filter;
-            foreach (var d in await Of<DealDocument>().Find(deals.In("sellerIds", chunk) | deals.In("buyerIds", chunk) | deals.In("payments.payerId", chunk))
-                         .ToListAsync(ct))
-                kept.UnionWith(d.SellerIds.Concat(d.BuyerIds).Concat(d.Payments.Select(p => p.PayerPartyId)).OfType<string>().Intersect(chunk));
-            var tenancies = Builders<TenancyDocument>.Filter;
-            foreach (var t in await Of<TenancyDocument>().Find(tenancies.In("landlordIds", chunk) | tenancies.In("tenantIds", chunk)).ToListAsync(ct))
-                kept.UnionWith(t.LandlordIds.Concat(t.TenantIds).Intersect(chunk));
-            foreach (var b in await Of<BrokerageDocument>().Find(Builders<BrokerageDocument>.Filter.In("partyId", chunk)).ToListAsync(ct))
-                kept.UnionWith(new[] { b.PartyId }.OfType<string>().Intersect(chunk));
-            var properties = Builders<PropertyDocument>.Filter;
-            foreach (var p in await Of<PropertyDocument>().Find(properties.Eq(x => x.IsDeleted, false)
-                             & (properties.In("owners.partyId", chunk) | properties.In("history.fromIds", chunk) | properties.In("history.toIds", chunk)))
-                         .ToListAsync(ct))
-                kept.UnionWith(p.Owners.Select(o => o.PartyId).Concat(p.History.SelectMany(h => h.FromPartyIds.Concat(h.ToPartyIds))).Intersect(chunk));
-        }
-        return kept;
-    }
 
     private async Task<HashSet<string>> RequirementsOnDealsAsync(IReadOnlyList<string> ids, CancellationToken ct)
     {

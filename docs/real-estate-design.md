@@ -383,6 +383,39 @@ be deleted.
   sent on later saves (a follow-up when lead has such a message).
 - **Privacy export:** a deleted row is still the person's until it is purged; `deletedBy` (staff) is left out of the file.
 
+## 10. Erasing a person on request (PS-3.2)
+
+Core's privacy hub erases a person across ZeroNova (zeronova-core `docs/privacy-requests.md`, "Erase requests"). This
+service's part is `POST /internal/privacy/erase`, beside `/internal/privacy/export`: the same `X-Privacy-Key`, the same
+internal-path rule (a 404 on a public host), 404 when no key is configured, 401 for a missing or wrong key.
+
+- **Body:** `{ companyId, ids, phones ("+digits"), emails, refs, dryRun }`. `dryRun` must be given (a body without it is
+  refused, never taken as a real erase); at most 10 phones, 10 emails and 50 ids; `refs` are not used here.
+- **Answer:** the package's `PersonErasureResult`, `{ service: "realestate", dryRun, filesErased: 0, collections: [{
+  collection, action, rows, files, reason? }] }`. A dry run writes nothing and gives the same counts.
+- **What happens** (`EstateEraser`, the actions in `EstateDataMap`). The rows are exactly those of the export:
+
+  | Collection | Action |
+  |---|---|
+  | `re_parties` not on a legal record | `delete` |
+  | `re_parties` on a deal, tenancy, brokerage bill, or a live property's owners or ownership history | `minimise`: `phone`, `whatsApp`, `email`, `leadId`, `contactId` unset and `minimisedAt` set; name, relative's name, address, sealed Aadhaar and PAN (and their last 4), residency and gender stay for the agreement |
+  | `re_customers`, `re_enquiries`, `re_requirements`, `re_matches`, `re_shares`, `re_visits` | `delete` |
+  | `re_deals`, `re_tenancies`, `re_brokerages` | `keep`: *"Legal record (sale, tenancy or brokerage), kept for the legal period"* |
+  | `re_properties` | `keep` (the dealer's stock), and `remove-entries`: the person's phones are pulled out of `ownerPhones` |
+
+- **Why the parties run apart.** The package applies one action per source, but a party has two. The eraser resolves
+  the person as the export does, finds their party rows, and splits them with `EstateLegalParties` (the staff delete's
+  rule, shared with the purge). It then erases everything but the parties (`EraseMap`), pulls the phones out of the
+  owners' phones (`OwnerPhonesMap`), and last minimises the legal-record parties (`LegalPartiesMap`) and deletes the
+  others (`OtherPartiesMap`), by id. Parties go last because they are how a retry after a failure finds the rest.
+- **A requirement a deal was made from** is deleted too: the deal keeps its own copy of what matters, and a deal whose
+  requirement is gone simply shows none (the staff delete still refuses it, as before).
+- **Idempotent.** A second run finds nothing more by phone or email (the minimised party no longer has them); by the
+  party's id it finds only the kept records, which are counted again because they are still held.
+- **Files:** none. Property photos and papers in zeronova-document-helper are the dealer's stock, not the person's, so
+  the erase deletes no file.
+- Only that company is read or written. The log line has counts only.
+
 | Field | Args | Permission | Returns |
 |---|---|---|---|
 | `ZeroNova_deleteEstateParty` | `partyId` | (PPRM or PRQM) and POWV | `Boolean` |

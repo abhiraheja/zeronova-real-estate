@@ -19,16 +19,37 @@ namespace ZeroNovaRealEstate.Infrastructure.Privacy;
 /// </list>
 /// A row staff deleted (PS-2.4, <c>deletedAt</c>) is still the person's until the purge removes it; who deleted it
 /// (<c>deletedBy</c>) is left out.
+/// <para>
+/// <b>Erase</b> (PS-3.2, <see cref="EstateEraser"/>): requirements, matches, share links, visits, enquiries and customer
+/// summaries are deleted. Deals, tenancies and brokerage bills are kept as legal records (<see cref="LegalRecordReason"/>),
+/// and properties as the dealer's stock (<see cref="PropertyStockReason"/>). A party is deleted, unless they are on a legal
+/// record (<see cref="EstateLegalParties"/>): then they are minimised (<see cref="LegalPartyErase"/>). The package applies
+/// one action per source, so the eraser runs the parties apart (<see cref="LegalPartiesMap"/>, <see cref="OtherPartiesMap"/>)
+/// from the rest (<see cref="EraseMap"/>). No files: property photos and papers are the dealer's, not the person's.
+/// </para>
 /// Agreements are built on demand and never stored. <c>PrivacyTests</c> runs the package's check, so a new collection
 /// cannot be forgotten: add it to the right list with its reason.
 /// </summary>
 public static class EstateDataMap
 {
+    /// <summary>Why a deal, tenancy or brokerage bill stays after an erase.</summary>
+    public const string LegalRecordReason = "Legal record (sale, tenancy or brokerage), kept for the legal period";
+
+    /// <summary>Why a property the person owns or owned stays after an erase.</summary>
+    public const string PropertyStockReason =
+        "The dealer's property stock, kept by the dealer. The person stays on it only as a party id; their phone is taken out of the owners' phones.";
+
+    /// <summary>
+    /// A party on a legal record: the agreement still needs their name, relative's name, address, sealed Aadhaar and PAN
+    /// (with their last 4), residency and gender. Their contact details and their links to the lead service go.
+    /// </summary>
+    public static readonly PersonErasure LegalPartyErase = PersonErasure.Minimise("phone", "whatsApp", "email", "leadId", "contactId");
+
     private static readonly PersonMatch[] ByContactDetails =
         [new PersonMatch.Phone("phone"), new PersonMatch.Phone("whatsApp"), new PersonMatch.Email("email")];
 
-    private static PersonDataSource Export<T>(string title, PersonMatch[] matches, string[]? omit = null) =>
-        PersonDataSource.Export(MongoCollectionNames.For(typeof(T)), typeof(T), title, matches, omit: omit);
+    private static PersonDataSource Export<T>(string title, PersonMatch[] matches, string[]? omit = null, PersonErasure? erase = null) =>
+        PersonDataSource.Export(MongoCollectionNames.For(typeof(T)), typeof(T), title, matches, omit: omit, erase: erase);
 
     private static PersonDataSource None<T>(string reason) => PersonDataSource.None(MongoCollectionNames.For(typeof(T)), typeof(T), reason);
 
@@ -37,10 +58,17 @@ public static class EstateDataMap
     /// <summary>The staff member who deleted a row (PS-2.4) — staff data, never in a person's file.</summary>
     private const string DeletedBy = "deletedBy";
 
+    private const string PartiesTitle = "You in the dealer's records";
+
+    public static readonly string Parties = MongoCollectionNames.For(typeof(PartyDocument));
+
+    public static readonly string Properties = MongoCollectionNames.For(typeof(PropertyDocument));
+
     public static readonly PersonDataMap Map = new("realestate",
     [
         // ── The person ──────────────────────────────────────────────────────────────────────────────────
-        Export<PartyDocument>("You in the dealer's records", [new PersonMatch.ById(), .. ByContactDetails], omit: [DeletedBy]),
+        // Erase: deleted, or minimised when on a legal record (EstateEraser runs the parties apart).
+        Export<PartyDocument>(PartiesTitle, [new PersonMatch.ById(), .. ByContactDetails], omit: [DeletedBy]),
         Export<CustomerDocument>("Your customer summary", [new PersonMatch.Phone("phone"), new PersonMatch.Phone("partyPhone"), Id("contactId"), Id("leadIds"), Id("partyIds")],
             omit: ["agentId", "agentName", "agentIds", "agents", "totals", "searchText"]),
 
@@ -55,12 +83,13 @@ public static class EstateDataMap
         // ── Deals and what you own or rent ──────────────────────────────────────────────────────────────
         // Witnesses are third people: their names and addresses stay out. Other parties stay as ids.
         Export<DealDocument>("Deals you are part of", [Id("sellerIds"), Id("buyerIds"), Id("payments.payerId"), Id("leadId"), Id("requirementId")],
-            omit: ["agentId", "witnesses"]),
-        Export<BrokerageDocument>("Brokerage bills to you", [Id("partyId")]),
-        Export<TenancyDocument>("Tenancies", [Id("landlordIds"), Id("tenantIds")], omit: ["agentId"]),
+            omit: ["agentId", "witnesses"], erase: PersonErasure.Keep(LegalRecordReason)),
+        Export<BrokerageDocument>("Brokerage bills to you", [Id("partyId")], erase: PersonErasure.Keep(LegalRecordReason)),
+        Export<TenancyDocument>("Tenancies", [Id("landlordIds"), Id("tenantIds")], omit: ["agentId"], erase: PersonErasure.Keep(LegalRecordReason)),
         // Co-owners' phones, the lead a unit is held for, and the source dealer are other people's.
         Export<PropertyDocument>("Properties you own or owned", [Id("owners.partyId"), Id("history.fromIds"), Id("history.toIds")],
-            omit: ["ownerPhones", "holdLeadId", "holdLeadName", "holdBy", "sourceDealerName", "sourceDealerPhone"]),
+            omit: ["ownerPhones", "holdLeadId", "holdLeadName", "holdBy", "sourceDealerName", "sourceDealerPhone"],
+            erase: PersonErasure.Keep(PropertyStockReason)),
 
         // ── Nothing about any one person ────────────────────────────────────────────────────────────────
         None<DemandSignalDocument>("Anonymous counts of website searches"),
@@ -88,4 +117,28 @@ public static class EstateDataMap
         // Then their requirements (by phone, lead or contact), whose ids the matches, shares, visits and deals carry.
         new PersonResolver(MongoCollectionNames.For(typeof(RequirementDocument)), [new PersonMatch.Phone("leadPhone"), Id("leadId"), Id("contactId")]),
     ]);
+
+    /// <summary>The parties source of <see cref="Map"/>: <see cref="EstateEraser"/> finds the person's party rows with its matches.</summary>
+    public static PersonDataSource PartiesSource => Map.Sources.Single(s => s.Collection == Parties);
+
+    /// <summary>The erase of everything but the parties, with the map's resolvers, so it finds exactly what the export shows.</summary>
+    public static readonly PersonDataMap EraseMap = Map with { Sources = Map.Sources.Where(s => s.Collection != Parties).ToList() };
+
+    /// <summary>The person's parties that are on a legal record, by their ids only: minimised.</summary>
+    public static readonly PersonDataMap LegalPartiesMap = PartiesBy(LegalPartyErase);
+
+    /// <summary>The person's other parties, by their ids only: deleted.</summary>
+    public static readonly PersonDataMap OtherPartiesMap = PartiesBy(PersonErasure.Delete);
+
+    /// <summary>
+    /// Properties keep their owners' phones (<c>ownerPhones</c>, for the "same owner" check). The person's phones are taken
+    /// out of them (<c>$pull</c>), so a minimised owner's phone does not live on in the property; the property stays.
+    /// </summary>
+    public static readonly PersonDataMap OwnerPhonesMap = new(Map.Service,
+        [PersonDataSource.Export(Properties, typeof(PropertyDocument), "Owners' phones", [new PersonMatch.Phone("ownerPhones")], erase: PersonErasure.RemoveEntries)],
+        []);
+
+    private static PersonDataMap PartiesBy(PersonErasure erase) => new(Map.Service,
+        [PersonDataSource.Export(Parties, typeof(PartyDocument), PartiesTitle, [new PersonMatch.ById()], erase: erase)],
+        []);
 }
