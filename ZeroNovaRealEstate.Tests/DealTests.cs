@@ -176,7 +176,8 @@ public sealed class DealTests(MongoFixture mongo) : IAsyncLifetime
 
         Assert.True(preview.Editable);
         Assert.Contains("executed at Mohali on this 19th May 2026", preview.Text);
-        Assert.Contains("Mrs. Mira Gupta W/O Vishal Gupta having Aadhaar No. 3599 3752 3954 PAN AMNPG7188C R/O Sector 65, Mohali and Mr. Vishal Gupta S/O Suresh Kumar Gupta", preview.Text);
+        // PS-5.9: Aadhaar and PAN print masked by default.
+        Assert.Contains("Mrs. Mira Gupta W/O Vishal Gupta having Aadhaar No. XXXX XXXX 3954 PAN XXXXXX188C R/O Sector 65, Mohali and Mr. Vishal Gupta S/O Suresh Kumar Gupta", preview.Text);
         Assert.Contains("for their bonafide needs", preview.Text);   // two sellers: they/their
         Assert.Contains("Rs. 2,16,00,000/- (Rupees Two Crore Sixteen Lakh Only)", preview.Text);
         Assert.Contains("RTGS of Rs. 20,00,000/- (Rupees Twenty Lakh Only) having UTR No KKBKR52026051900763947 Bank: Kotak Dt. 19.05.2026 from Mohit Gupta", preview.Text);

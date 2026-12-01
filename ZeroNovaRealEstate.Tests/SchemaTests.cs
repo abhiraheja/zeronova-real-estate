@@ -78,6 +78,8 @@ public sealed class SchemaTests
             "ZeroNova_deleteEstateRequirement(", "ZeroNova_restoreEstateRequirement(", "ZeroNova_estateDeletedRequirements(",
             "ZeroNova_deleteEstateVisit(", "ZeroNova_restoreEstateVisit(", "ZeroNova_estateDeletedVisits(",
             "ZeroNova_deleteEstateEnquiry(", "ZeroNova_restoreEstateEnquiry(", "ZeroNova_estateDeletedEnquiries(",
+            // PS-5.9: agreements print Aadhaar and PAN masked unless asked for in full.
+            "fullIdentityNumbers: Boolean",
             "EstateDeletedPageDto", "EstateDeletedRowDto", "purgeAfter: DateTime", "deletedByName: String",
         })
             Assert.Contains(field, sdl);

@@ -11,13 +11,15 @@ var builder = WebApplication.CreateBuilder(args);
 builder.AddGoogleSecretManager();
 
 // Logs and traces (T00b): JSON logs for Cloud Logging, OTel traces when OTEL_EXPORTER_OTLP_ENDPOINT is set.
-// Plan: zeronova-k8s docs/observability.md. Rate limiting and CI/CD stay with the owner.
+// Plan: zeronova-k8s docs/observability.md. CI/CD stays with the owner; the share page's enquiry limit is PS-5.8 (below).
 builder.AddZeroNovaObservability();
 
 builder.Services.AddInfrastructureServices(builder.Configuration);
 builder.Services.AddApplication();
 builder.Services.AddSupabaseAuthentication(builder.Configuration);
 builder.Services.AddGraphqlApi(builder.Environment, builder.Configuration);
+// PS-5.8: per-address limit on the anonymous share-page enquiry, on top of its per-link limit. Off unless PublicWriteLimits:Enabled.
+builder.Services.AddPublicWriteLimits(builder.Configuration);
 builder.Services.AddHealthChecks();
 builder.Services.AddUsageEndpoint(builder.Configuration);
 builder.Services.AddPrivacyEndpoint(builder.Configuration);

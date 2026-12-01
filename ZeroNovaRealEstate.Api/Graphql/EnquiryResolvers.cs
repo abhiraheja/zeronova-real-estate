@@ -2,6 +2,7 @@ using HotChocolate.Authorization;
 using ZeroNova_Packages.MediatR.Interfaces;
 using ZeroNovaRealEstate.Api.Authorization;
 using ZeroNovaRealEstate.Api.Graphql.Base;
+using ZeroNovaRealEstate.Api.Installers;
 using ZeroNovaRealEstate.Application.Features.Enquiries;
 using ZeroNovaRealEstate.Models.Enquiries;
 using P = ZeroNovaRealEstate.Models.Constants.EstatePermissions;
@@ -39,13 +40,20 @@ public sealed class EnquiryQuery(IMediator mediator) : QueryBase
 }
 
 [ExtendObjectType(nameof(Mutation))]
-public sealed class EnquiryMutation(IMediator mediator) : MutationBase
+public sealed class EnquiryMutation(IMediator mediator, PublicWriteLimiter limits, IHttpContextAccessor http) : MutationBase
 {
-    /// <summary>The share page's "Enquire" form — anyone with the link (a property's or a project's).</summary>
+    /// <summary>
+    /// The share page's "Enquire" form — anyone with the link (a property's or a project's). At most
+    /// <c>Share:EnquiriesPerHour</c> per link, and (PS-5.8, when <c>PublicWriteLimits:Enabled</c>) per client address: over
+    /// it, HTTP 429 and <c>RATE_LIMITED</c>.
+    /// </summary>
     [AllowAnonymous]
     [GraphQLName("ZeroNova_enquireEstateShare")]
-    public Task<ShareEnquiryAckDto> EnquireShare(string token, string name, string phone, string? message, CancellationToken ct) =>
-        mediator.Send(new EnquireShareCommand(token, name, phone, message), ct);
+    public Task<ShareEnquiryAckDto> EnquireShare(string token, string name, string phone, string? message, CancellationToken ct)
+    {
+        limits.Check(http.HttpContext);
+        return mediator.Send(new EnquireShareCommand(token, name, phone, message), ct);
+    }
 
     /// <summary>A call, walk-in, WhatsApp or other enquiry; recorded through zeronova-lead (poll by the answer's ref).</summary>
     [RequirePermission(P.RequirementManage)]

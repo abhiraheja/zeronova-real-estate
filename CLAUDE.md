@@ -35,7 +35,9 @@ ZeroNovaRealEstate.Tests/          xUnit + Mongo2Go, the real handlers
 - **Matching lives in `MatchEngine`** and runs on every property or requirement save, confirm and hold release. A
   match shown, interested or rejected is history and is never offered again.
 - **Aadhaar and PAN are sealed** with the shared `Encryption:Key`; only the last four are kept in clear. A missing or
-  placeholder key keeps the service up and refuses only the identity numbers.
+  placeholder key keeps the service up and refuses only the identity numbers. They are shown and printed masked
+  (`IdentityMask`: `XXXX XXXX 9012`, `XXXXXX234F`); an agreement prints them in full only with `fullIdentityNumbers`
+  and POWV, logged with ids (PS-5.9). The dealer's own PAN is sealed too; the GSTIN stays in clear (design §11).
 - **Videos live in zeronova-media** (client `real-estate`, D36): never store or return a playable URL; a grant is asked
   per play. A missing `Media:ClientKey` keeps the service up and refuses only the video operations.
 - **Staff delete is soft, with a day** (PS-2.4, design §9): `SoftDeleteAsync` sets `deletedAt` / `deletedBy`; the daily
@@ -44,7 +46,8 @@ ZeroNovaRealEstate.Tests/          xUnit + Mongo2Go, the real handlers
 - Money and sizes are `Decimal128` in Mongo (range queries). Sizes keep their unit and a sq ft value.
 - Logs and traces (T00b): `builder.AddZeroNovaObservability()` from `ZeroNova_Packages.Observability` — JSON logs for
   Cloud Logging, redacted; OTel traces when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (zeronova-k8s `docs/observability.md`).
-  Log ids, never a phone, email, token, OTP or body. Rate limiting and CI/CD stay with the owner.
+  Log ids, never a phone, email, token, OTP or body. CI/CD stays with the owner. The anonymous share-page enquiry is
+  limited per client address (`PublicWriteLimits`, off by default, on in Development; PS-5.8, design §11).
 - Reply to the owner in Hinglish; write code, docs and commit messages in English.
 
 ## Run locally

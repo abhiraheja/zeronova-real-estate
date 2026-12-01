@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using FluentValidation;
 using MongoDB.Driver.Linq;
 using ZeroNova_Packages.MediatR.Interfaces;
+using ZeroNova_Packages.Security;
 using ZeroNovaRealEstate.Application.Exceptions;
 using ZeroNovaRealEstate.Application.Features.Common;
 using ZeroNovaRealEstate.Application.Features.Matching;
@@ -54,7 +55,9 @@ public sealed class SaveEstateSettingsValidator : AbstractValidator<SaveEstateSe
         RuleFor(x => x.Input.Gstin).Matches("^[0-9]{2}[A-Za-z0-9]{13}$").When(x => !string.IsNullOrWhiteSpace(x.Input.Gstin))
             .WithMessage("A GSTIN has 15 characters, starting with the state code.");
         RuleFor(x => x.Input.DefaultState).MaximumLength(60);
-        RuleFor(x => x.Input.DealerPan).Matches("^[A-Za-z]{5}[0-9]{4}[A-Za-z]$").When(x => !string.IsNullOrWhiteSpace(x.Input.DealerPan))
+        // PS-5.9: the masked PAN the settings show (XXXXXX234F) may come back unchanged: it keeps the saved one.
+        RuleFor(x => x.Input.DealerPan).Matches("^[A-Za-z]{5}[0-9]{4}[A-Za-z]$")
+            .When(x => !string.IsNullOrWhiteSpace(x.Input.DealerPan) && !IdentityMask.IsMaskedPan(x.Input.DealerPan))
             .WithMessage("A PAN looks like ABCDE1234F.");
         RuleFor(x => x.Input.StampDutyRates).Must(r => r is null || r.Count <= 60).WithMessage("At most 60 stamp duty rows.");
         RuleForEach(x => x.Input.StampDutyRates).ChildRules(r =>
@@ -69,7 +72,8 @@ public sealed class SaveEstateSettingsValidator : AbstractValidator<SaveEstateSe
     }
 }
 
-public sealed class SaveEstateSettingsHandler(IEstateSettingsRepository settings) : IRequestHandler<SaveEstateSettingsCommand, EstateSettingsDto>
+public sealed class SaveEstateSettingsHandler(IEstateSettingsRepository settings, ISecretProtector secrets, IRequestContext context)
+    : IRequestHandler<SaveEstateSettingsCommand, EstateSettingsDto>
 {
     public async Task<EstateSettingsDto> Handle(SaveEstateSettingsCommand request, CancellationToken ct)
     {
@@ -105,8 +109,18 @@ public sealed class SaveEstateSettingsHandler(IEstateSettingsRepository settings
         // C5: null keeps; empty text clears; an empty rate list goes back to the shipped defaults.
         if (input.DefaultState is not null)
             row.DefaultState = EstateStates.Normalize(input.DefaultState);
-        if (input.DealerPan is not null)
-            row.DealerPan = EstateText.Clean(input.DealerPan)?.ToUpperInvariant();
+        // PS-5.9: the PAN is sealed like a party's (only the last 4 in clear); the masked value shown keeps it; empty clears.
+        if (input.DealerPan is not null && !IdentityMask.IsMaskedPan(input.DealerPan))
+        {
+            var pan = EstateText.Clean(input.DealerPan)?.ToUpperInvariant();
+            if (pan is null)
+                (row.DealerPan, row.DealerPanSealed, row.DealerPanLast4) = (null, null, null);
+            else if (!secrets.IsConfigured)
+                throw new ValidatorException("The PAN cannot be saved yet: encryption is not set up. Save the settings without it for now.");
+            else
+                (row.DealerPan, row.DealerPanSealed, row.DealerPanLast4) =
+                    (null, secrets.Protect(context.CompanyId ?? throw new ValidatorException("No active company. Select a company first."), pan), pan[^4..]);
+        }
         if (input.StampDutyRates is not null)
             row.StampDutyRates = input.StampDutyRates.Count == 0 ? null : [.. input.StampDutyRates.Select(r => new StampDutyRateModel
             {
@@ -128,7 +142,8 @@ internal static class SettingsMapping
         s.GstRegistered, s.Gstin, s.DealerAddress, s.SaleBrokeragePercent, s.RentBrokerageMonths, s.WatchDays, s.MatchTemplateName, s.MatchTemplateLanguage)
     {
         DefaultState = s.DefaultState,
-        DealerPan = s.DealerPan,
+        // PS-5.9: masked (XXXXXX234F), never the full PAN — also while an old one waits in clear to be sealed.
+        DealerPan = (s.DealerPanLast4 ?? (s.DealerPan is { Length: >= 4 } plain ? plain[^4..] : null)) is { } last4 ? IdentityMask.Pan(last4) : null,
         StampDutyRates = [.. Deals.StampDuty.Rates(s).Select(r => new StampDutyRateDto(r.State, r.Area, r.MenPercent, r.WomenPercent, r.JointPercent,
             r.RegistrationPercent, r.Note))],
     };

@@ -27,8 +27,12 @@ public static partial class AgreementEngine
     // ── Values ───────────────────────────────────────────────────────────────────────────────────────
 
     /// <param name="tenancy">The tenancy made from this rent deal, if any — the lease templates' term, lock-in, escalation and deposit (C5).</param>
+    /// <param name="fullIdentity">
+    /// PS-5.9: false (the default) prints Aadhaar and PAN masked (<see cref="IdentityMask"/>) from their last four, without
+    /// opening the sealed values; true opens and prints them in full (only for staff with POWV, checked by the caller).
+    /// </param>
     public static AgreementValues Values(DealDocument d, PropertyDocument p, IReadOnlyDictionary<string, PartyDocument> people, EstateSettingsDocument s,
-        ISecretProtector secrets, string companyId, string today, TenancyDocument? tenancy = null)
+        ISecretProtector secrets, string companyId, string today, TenancyDocument? tenancy = null, bool fullIdentity = false)
     {
         var sellers = d.SellerIds.Select(id => people.GetValueOrDefault(id)).OfType<PartyDocument>().ToList();
         var buyers = d.BuyerIds.Select(id => people.GetValueOrDefault(id)).OfType<PartyDocument>().ToList();
@@ -39,8 +43,8 @@ public static partial class AgreementEngine
         {
             ["execution.place"] = d.ExecutionPlace ?? Blank,
             ["execution.date"] = IndianWords.Date(d.ExecutionDate),
-            ["sellers.text"] = PartiesText(sellers, secrets, companyId),
-            ["buyers.text"] = PartiesText(buyers, secrets, companyId),
+            ["sellers.text"] = PartiesText(sellers, secrets, companyId, fullIdentity),
+            ["buyers.text"] = PartiesText(buyers, secrets, companyId, fullIdentity),
             ["sellers.names"] = Names(sellers),
             ["buyers.names"] = Names(buyers),
             ["property.description"] = d.PropertyDescription ?? Describe(p),
@@ -154,7 +158,11 @@ public static partial class AgreementEngine
                 : "The term of this lease is eleven months or less, and it is executed on stamp paper of the value the law requires.";
     }
 
-    private static string PartiesText(IReadOnlyList<PartyDocument> people, ISecretProtector secrets, string companyId)
+    /// <summary>
+    /// "Mr. A son of B having Aadhaar No. XXXX XXXX 9012 PAN XXXXXX234F R/O …" (PS-5.9: masked unless
+    /// <paramref name="fullIdentity"/>). In full, a number that cannot be opened (no key, a bad seal) prints masked.
+    /// </summary>
+    private static string PartiesText(IReadOnlyList<PartyDocument> people, ISecretProtector secrets, string companyId, bool fullIdentity)
     {
         if (people.Count == 0)
             return Blank;
@@ -163,10 +171,14 @@ public static partial class AgreementEngine
             var parts = new List<string> { $"{Title(x)}{x.Name}".Trim() };
             if (DealChecksRelation(x) is { } rel)
                 parts.Add($"{rel} {x.RelativeName ?? Blank}");
-            if (Open(x.AadhaarSealed, secrets, companyId) is { } aadhaar)
+            if ((fullIdentity ? Open(x.AadhaarSealed, secrets, companyId) : null) is { Length: 12 } aadhaar)
                 parts.Add($"having Aadhaar No. {aadhaar[..4]} {aadhaar[4..8]} {aadhaar[8..]}");
-            if (Open(x.PanSealed, secrets, companyId) is { } pan)
+            else if (x.AadhaarLast4 is { } aadhaarLast4)
+                parts.Add($"having Aadhaar No. {IdentityMask.Aadhaar(aadhaarLast4)}");
+            if ((fullIdentity ? Open(x.PanSealed, secrets, companyId) : null) is { } pan)
                 parts.Add($"PAN {pan}");
+            else if (x.PanLast4 is { } panLast4)
+                parts.Add($"PAN {IdentityMask.Pan(panLast4)}");
             parts.Add($"R/O {x.Address ?? Blank}");
             return string.Join(' ', parts);
         }));
