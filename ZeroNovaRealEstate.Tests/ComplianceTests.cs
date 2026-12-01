@@ -231,7 +231,7 @@ public sealed class ComplianceTests(MongoFixture mongo) : IAsyncLifetime
             DealId = other.Id, Side = BrokerageSide.Buyer, PartyId = company.Id, Basis = BrokerageBasis.Fixed, Rate = 10_000m,
         }));
         Assert.Equal((PayerKind.CompanyOrFirm, 2m, 200m), (again.PayerKind!.Value, again.TdsPercent, again.Tds));
-        Assert.Equal("ABCDE1234F", (await host.SendAs(CompanyA, new GetEstateSettingsQuery())).DealerPan);
+        Assert.Equal("XXXXXX234F", (await host.SendAs(CompanyA, new GetEstateSettingsQuery())).DealerPan);   // PS-5.9: sealed, shown masked
         var invoice = await host.SendAs(CompanyA, new BuildBrokerageInvoiceCommand(again.Id));
         Assert.Contains("Less TDS 2% (s.393(1) (Table Sl. 1(ii)) of the Income-tax Act 2025)", TextOf(invoice.DocxBase64));
     }
@@ -487,7 +487,7 @@ public sealed class ComplianceTests(MongoFixture mongo) : IAsyncLifetime
         Assert.True(commercial.Editable);
         Assert.Contains("LEASE DEED (COMMERCIAL PREMISES)", commercial.Text);
         Assert.Contains("executed at Mohali on 1st November 2026", commercial.Text);
-        Assert.Contains("Mr. Harpreet Singh S/O Ram Lal PAN ABCDE1234F R/O Sector 70, Mohali (hereinafter called the LESSOR", commercial.Text);
+        Assert.Contains("Mr. Harpreet Singh S/O Ram Lal PAN XXXXXX234F R/O Sector 70, Mohali (hereinafter called the LESSOR", commercial.Text);   // PS-5.9: masked by default
         Assert.Contains("for a period of 36 (thirty six) months commencing from 1st November 2026 and ending on 31st October 2029", commercial.Text);
         Assert.Contains("during the first 12 months (the lock-in period)", commercial.Text);
         Assert.Contains("The monthly rent shall be Rs. 1,20,000/- (Rupees One Lakh Twenty Thousand Only)", commercial.Text);

@@ -179,7 +179,7 @@ public static class BrokerageTds
     public static string Section(string date) => string.CompareOrdinal(date, PropertyTds.NewActFrom) >= 0 ? NewSection : OldSection;
 
     /// <summary>The dealer's PAN is on record: their own, or inside their GSTIN (characters 3–12).</summary>
-    public static bool DealerHasPan(EstateSettingsDocument s) => s.DealerPan is not null || s.Gstin is { Length: 15 };
+    public static bool DealerHasPan(EstateSettingsDocument s) => s.HasDealerPan || s.Gstin is { Length: 15 };
 
     /// <summary>The Indian financial year (April–March) a yyyy-MM-dd day falls in, as its first year.</summary>
     public static int FinancialYear(string day)

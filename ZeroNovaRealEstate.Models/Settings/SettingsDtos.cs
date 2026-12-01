@@ -35,7 +35,10 @@ public sealed record EstateSettingsDto(
     /// <summary>The company's state or UT (C5): a property or project without its own takes it.</summary>
     public string? DefaultState { get; init; }
 
-    /// <summary>The dealer's own PAN (C5): without it (or a GSTIN) a business payer deducts 20% TDS on brokerage, not 2%.</summary>
+    /// <summary>
+    /// The dealer's own PAN (C5): without it (or a GSTIN) a business payer deducts 20% TDS on brokerage, not 2%. Masked
+    /// (<c>XXXXXX234F</c>, PS-5.9): it is stored sealed; sent back unchanged in the input, it keeps the saved PAN.
+    /// </summary>
     public string? DealerPan { get; init; }
 
     /// <summary>The stamp duty rates the deal estimate uses (C5) — the defaults until the dealer saves their own.</summary>
@@ -64,7 +67,8 @@ public enum StampDutyArea
 /// nothing): <see cref="WatchDays"/> — how long a requirement closed as not available is watched (D33, 1–365, default 90);
 /// <see cref="MatchTemplateName"/> — the company's approved WhatsApp template (in zeronova-social) for "property now
 /// available", empty to stop using one; <see cref="MatchTemplateLanguage"/> — its language code (<c>en</c>, <c>hi</c>).
-/// C5, null keeps too: <see cref="DefaultState"/> (empty clears), <see cref="DealerPan"/> (empty clears),
+/// C5, null keeps too: <see cref="DefaultState"/> (empty clears), <see cref="DealerPan"/> (empty clears; the masked
+/// value the settings show, <c>XXXXXX234F</c>, keeps too; a new PAN is sealed, PS-5.9),
 /// <see cref="StampDutyRates"/> (an empty list goes back to the defaults).
 /// </summary>
 public sealed record EstateSettingsInput(

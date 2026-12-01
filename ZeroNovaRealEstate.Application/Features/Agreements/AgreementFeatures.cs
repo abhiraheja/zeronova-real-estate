@@ -1,4 +1,5 @@
 using FluentValidation;
+using Microsoft.Extensions.Logging;
 using MongoDB.Driver.Linq;
 using ZeroNova_Packages.MediatR.Interfaces;
 using ZeroNova_Packages.Security;
@@ -7,6 +8,7 @@ using ZeroNovaRealEstate.Application.Features.Common;
 using ZeroNovaRealEstate.Application.Features.Deals;
 using ZeroNovaRealEstate.Application.Interfaces;
 using ZeroNovaRealEstate.Domain.Documents;
+using ZeroNovaRealEstate.Models.Constants;
 using ZeroNovaRealEstate.Models.Deals;
 
 namespace ZeroNovaRealEstate.Application.Features.Agreements;
@@ -85,13 +87,17 @@ public sealed class DeleteAgreementTemplateHandler(IAgreementTemplateRepository 
 /// The agreement filled from the deal, as text to read and change before it becomes Word (a ready template), or as the
 /// filled text of the dealer's own file (read-only here; it is edited in Word). With the deal's warnings.
 /// </summary>
-public sealed record PreviewAgreementQuery(string DealId, string TemplateId) : IRequest<AgreementPreviewDto>;
+/// <remarks>
+/// PS-5.9: Aadhaar and PAN print masked (<c>XXXX XXXX 9012</c>, <c>XXXXXX234F</c>) unless <c>FullIdentity</c> — see
+/// <see cref="AgreementSource"/>.
+/// </remarks>
+public sealed record PreviewAgreementQuery(string DealId, string TemplateId, bool FullIdentity = false) : IRequest<AgreementPreviewDto>;
 
 public sealed class PreviewAgreementHandler(AgreementSource source) : IRequestHandler<PreviewAgreementQuery, AgreementPreviewDto>
 {
     public async Task<AgreementPreviewDto> Handle(PreviewAgreementQuery request, CancellationToken ct)
     {
-        var (deal, values, warnings, builtIn, own) = await source.LoadAsync(request.DealId, request.TemplateId, ct);
+        var (deal, values, warnings, builtIn, own) = await source.LoadAsync(request.DealId, request.TemplateId, ct, request.FullIdentity, "preview");
         return builtIn is not null
             ? new AgreementPreviewDto(builtIn.Id, builtIn.Name, AgreementEngine.Render(builtIn.Body, values), true, warnings)
             : new AgreementPreviewDto(own!.Id, own.Name, AgreementEngine.TextOf(AgreementEngine.Fill(own.Docx, values)), false, warnings);
@@ -102,13 +108,17 @@ public sealed class PreviewAgreementHandler(AgreementSource source) : IRequestHa
 /// The agreement as a Word file (legal size), always editable (D12). For a ready template the dealer's edited text is
 /// used when given; the dealer's own file is filled in place.
 /// </summary>
-public sealed record BuildAgreementCommand(string DealId, string TemplateId, string? EditedText) : IRequest<AgreementFileDto>;
+/// <remarks>
+/// PS-5.9: Aadhaar and PAN print masked unless <c>FullIdentity</c> (see <see cref="AgreementSource"/>). Edited text is
+/// printed as sent: the preview it came from decided what it shows.
+/// </remarks>
+public sealed record BuildAgreementCommand(string DealId, string TemplateId, string? EditedText, bool FullIdentity = false) : IRequest<AgreementFileDto>;
 
 public sealed class BuildAgreementHandler(AgreementSource source) : IRequestHandler<BuildAgreementCommand, AgreementFileDto>
 {
     public async Task<AgreementFileDto> Handle(BuildAgreementCommand request, CancellationToken ct)
     {
-        var (deal, values, warnings, builtIn, own) = await source.LoadAsync(request.DealId, request.TemplateId, ct);
+        var (deal, values, warnings, builtIn, own) = await source.LoadAsync(request.DealId, request.TemplateId, ct, request.FullIdentity, "build");
         var bytes = builtIn is not null
             ? AgreementEngine.ToDocx(string.IsNullOrWhiteSpace(request.EditedText) ? AgreementEngine.Render(builtIn.Body, values) : request.EditedText)
             : AgreementEngine.Fill(own!.Docx, values);
@@ -121,13 +131,25 @@ public sealed class BuildAgreementHandler(AgreementSource source) : IRequestHand
 /// A deal, its values and warnings, and the template asked for — what preview and build share. The warnings are the
 /// deal's checks (C5: TDS section and rate, s.195, FEMA, GPA, Haryana's brokerage cap) and the template's own (a lease
 /// with no tenancy, a registered lease for 11 months or less).
+/// <para>
+/// PS-5.9: Aadhaar and PAN are filled in masked from their last four, without opening the sealed values. Full numbers
+/// only when the caller asks (<c>fullIdentity</c>, e.g. a deed the sub-registrar needs in full) and holds
+/// <see cref="EstatePermissions.OwnerView"/> (POWV, the code for owners' identity numbers); anyone else is refused. Every
+/// full-number preview or build is written to the log with ids only: company, deal, template, user and whether it was a
+/// preview or a build — never a name or a number.
+/// </para>
 /// </summary>
 public sealed class AgreementSource(IDealRepository deals, IPropertyRepository properties, IPartyRepository parties, ITenancyRepository tenancies,
-    IAgreementTemplateRepository templates, ISecretProtector secrets, EstateScope scope, IRequestContext context, DealCheckSource checks)
+    IAgreementTemplateRepository templates, ISecretProtector secrets, EstateScope scope, IRequestContext context, DealCheckSource checks,
+    ILogger<AgreementSource> logger)
 {
+    public const string FullIdentityRefused = "Only staff allowed to see owners' identity numbers (POWV) can print Aadhaar and PAN in full.";
+
     public async Task<(DealDocument Deal, AgreementValues Values, IReadOnlyList<string> Warnings, BuiltInTemplates.Template? BuiltIn, AgreementTemplateDocument? Own)>
-        LoadAsync(string dealId, string templateId, CancellationToken ct)
+        LoadAsync(string dealId, string templateId, CancellationToken ct, bool fullIdentity = false, string action = "preview")
     {
+        if (fullIdentity && !context.Permissions.Any(p => p is EstatePermissions.Wildcard or EstatePermissions.OwnerView))
+            throw new ValidatorException(FullIdentityRefused);
         var deal = await deals.GetDocument(dealId).FirstOrDefaultAsync(ct) ?? throw new ValidatorException("Deal not found.");
         if (!scope.SeesAllDeals && deal.AgentId != scope.UserId)
             throw new ValidatorException("This deal is another agent's.");
@@ -146,8 +168,8 @@ public sealed class AgreementSource(IDealRepository deals, IPropertyRepository p
             : null;
         var company = context.CompanyId ?? throw new ValidatorException("No active company. Select a company first.");
         var warnings = DealChecks.Warnings(deal, property, people, DealCheckContext.For(property, s, brokerages?[deal.Id].ToList(), today)).ToList();
-        if (!secrets.IsConfigured && people.Values.Any(p => p.AadhaarSealed is not null))
-            warnings.Add("Aadhaar numbers cannot be opened yet (encryption not set up) — fill them by hand in Word.");
+        if (fullIdentity && !secrets.IsConfigured && people.Values.Any(p => p.AadhaarSealed is not null || p.PanSealed is not null))
+            warnings.Add("Aadhaar and PAN cannot be opened yet (encryption not set up), so they print masked — fill them by hand in Word.");
         var kind = builtIn?.Kind ?? own!.Kind;
         if (kind is AgreementKind.CommercialLease or AgreementKind.RegisteredLease)
         {
@@ -160,6 +182,10 @@ public sealed class AgreementSource(IDealRepository deals, IPropertyRepository p
             if (kind == AgreementKind.CommercialLease && tenancy is not null && tenancy.PermittedUse is null)
                 warnings.Add("The lease's use clause is blank — enter the permitted use on the tenancy.");
         }
-        return (deal, AgreementEngine.Values(deal, property, people, s, secrets, company, today, tenancy), warnings, builtIn, own);
+        if (fullIdentity)
+            logger.LogInformation(
+                "Agreement {Action} with full identity numbers: company {CompanyId}, deal {DealId}, template {TemplateId}, user {UserId}",
+                action, company, deal.Id, builtIn?.Id ?? own!.Id, context.UserId);
+        return (deal, AgreementEngine.Values(deal, property, people, s, secrets, company, today, tenancy, fullIdentity), warnings, builtIn, own);
     }
 }

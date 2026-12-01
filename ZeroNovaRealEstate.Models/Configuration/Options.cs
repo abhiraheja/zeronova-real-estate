@@ -145,6 +145,23 @@ public sealed class ShareOptions
 }
 
 /// <summary>
+/// Config section <c>"PublicWriteLimits"</c> (privacy baseline PS-5.8): a per-address limit on the anonymous writes — the
+/// share page's "Enquire" (<c>ZeroNova_enquireEstateShare</c>), on top of <see cref="ShareOptions.EnquiriesPerHour"/> per
+/// link. <see cref="PerMinute"/> in a fixed minute and <see cref="PerDay"/> in a sliding 24 hours, per client address.
+/// Off unless <see cref="Enabled"/> (false in code and in appsettings.json, true in Development).
+/// </summary>
+public sealed class PublicWriteLimitOptions
+{
+    public const string SectionName = "PublicWriteLimits";
+
+    public bool Enabled { get; set; }
+
+    public int PerMinute { get; set; } = 10;
+
+    public int PerDay { get; set; } = 50;
+}
+
+/// <summary>
 /// Config section <c>"Rentals"</c>. <see cref="ComplianceBellsFrom"/>: the C5 paperwork bells (police verification, Chandigarh's
 /// Rent Authority) ring only for tenancies that start on or after this India day, or were created on or after it — so the
 /// tenancies kept before C5 do not all ring at once on its first run. The default is C5's release, 2026-11-11 (IST); a

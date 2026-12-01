@@ -435,3 +435,49 @@ Each entity keeps the permission that saves it; the "Deleted" list and restore u
 page is `{ total, items: [{ id, title, detail, phone, agentId, deletedAt, deletedByName, purgeAfter }] }`, the most
 recently deleted first (`take` up to 200, 50 by default); `search` is a name or phone digits (enquiries: as on the
 Enquiries screen). `purgeAfter` is null for a row deleted before dates were kept.
+
+## 11. Identity numbers masked, the dealer's PAN sealed, and the share-page limit (PS-5.9, PS-5.8)
+
+**Masks** (`IdentityMask`). Only the last four characters are ever kept in clear, so a masked number never opens the
+sealed value:
+
+| Number | Stored | Shown and printed by default |
+|---|---|---|
+| Aadhaar `1234 5678 9012` | sealed + `aadhaarLast4` | `XXXX XXXX 9012` (UIDAI's masked Aadhaar) |
+| PAN `ABCDE1234F` | sealed + `panLast4` (`234F`) | `XXXXXX234F` — ten characters like a PAN, never a valid one |
+
+- **Screens and DTOs** already carried only the last four (`aadhaarLast4`, `panLast4`).
+- **Agreements** (`AgreementEngine`, ready templates and the dealer's own Word files) now fill `{{sellers.text}}` /
+  `{{buyers.text}}` masked. `ZeroNova_estateAgreementPreview` and `ZeroNova_buildEstateAgreement` take an optional
+  `fullIdentityNumbers: Boolean` (default false) for a deed that needs the full numbers. Both fields still need PDLM and
+  POWV; the handler also refuses `fullIdentityNumbers` to a caller without POWV (*"Only staff allowed to see owners'
+  identity numbers (POWV) can print Aadhaar and PAN in full."*). Each full-number preview or build writes one log line
+  with ids only: action (preview/build), company, deal, template, user. A number that cannot be opened (no key, a bad
+  seal) prints masked, with a warning. Edited text sent to the build is printed as sent.
+- **The dealer's own PAN** (`re_settings`) is sealed like a party's: `dealerPanSealed` + `dealerPanLast4`, the clear
+  `dealerPan` removed. `ZeroNova_estateSettings.dealerPan` is now the masked value; sending it back unchanged in
+  `ZeroNova_saveEstateSettings` keeps the saved PAN (as null does), empty clears, a real PAN replaces it. Without the
+  key a new PAN is refused (as for a party), nothing else changes. **The GSTIN stays in clear**: a public business
+  number printed on every bill. The brokerage TDS check (dealer has a PAN) reads the sealed one.
+- **Start-up sealing** (`DealerPanSealingJob` → `DealerPanSealing`): once at every start, each `re_settings` row still
+  holding a clear `dealerPan` is sealed with its company's key; the sealed value is opened and compared before writing,
+  and the update matches only while the row still holds that same clear PAN (zero data loss, safe on every replica at
+  once). Idempotent: a second run finds nothing. No key: nothing changes, the count is logged. A value that is not a
+  PAN, or a row with no company, is left in clear and counted. Logs: counts and settings ids only.
+
+**Share-page limit per address** (PS-5.8). `ZeroNova_enquireEstateShare` is the one anonymous write here. On top of its
+per-link limit (`Share:EnquiriesPerHour`, 5), each enquiry takes a permit per client address from `PublicWriteLimiter`
+(System.Threading.RateLimiting, the limiters ASP.NET Core's rate limiting uses): `PublicWriteLimits:PerMinute` (10) in
+a fixed minute and `PublicWriteLimits:PerDay` (50) in a sliding 24 hours. Over a limit: HTTP 429, `Retry-After`, and a
+GraphQL error `RATE_LIMITED` *"Too many enquiries from this address. Please wait a little and try again."*; the handler
+never runs. The field takes the permit itself (one per enquiry, so aliases spend several) because every GraphQL request
+comes to one endpoint and only the body says which field it calls.
+
+- **Switch:** `PublicWriteLimits:Enabled` — false in code and in appsettings.json (production), true in Development.
+- **Client address** (`ClientAddress`), as Core's sign-up limit reads it and as the gateway forwards it (gateway G4):
+  `CF-Connecting-IP`, else the first `X-Forwarded-For` entry, else the socket peer. This service has no forwarded-headers
+  middleware, and behind the graph gateway the socket peer is the gateway, so the headers are needed for a per-visitor
+  count. **Limitation:** a caller who reaches the service around Cloudflare can set them and spread requests over
+  made-up addresses; the per-link limit still holds. The address is never logged or stored.
+- Not limited: the share and website reads, and the video playback fields (a short play grant; the website's is called
+  by the site's server, one address for all its visitors). A captcha is not part of this step.

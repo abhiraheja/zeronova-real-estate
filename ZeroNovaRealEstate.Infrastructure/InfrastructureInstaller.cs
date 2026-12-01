@@ -82,6 +82,9 @@ public static class InfrastructureInstaller
         var encryption = configuration.GetSection(EncryptionOptions.SectionName).Get<EncryptionOptions>() ?? new EncryptionOptions();
         services.AddSingleton<ISecretProtector>(sp => SecretProtectorOrNone(encryption.Key,
             sp.GetRequiredService<ILoggerFactory>().CreateLogger("ZeroNovaRealEstate.Encryption")));
+        // PS-5.9: at start, a dealer's PAN saved in clear before it was sealed is sealed (idempotent; no key = left as is).
+        services.AddScoped<Privacy.DealerPanSealing>();
+        services.AddHostedService<Privacy.DealerPanSealingJob>();
 
         return services;
     }

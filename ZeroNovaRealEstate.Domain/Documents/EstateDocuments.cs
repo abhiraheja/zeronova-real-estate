@@ -222,8 +222,23 @@ public sealed class EstateSettingsDocument : CompanyDocumentBase
     /// <summary>The company's state or UT (C5): properties and projects without their own take it.</summary>
     [BsonElement("defaultState")] [BsonIgnoreIfNull] public string? DefaultState { get; set; }
 
-    /// <summary>The dealer's own PAN (C5): a business payer deducts 20% TDS on brokerage without it (or a GSTIN).</summary>
+    /// <summary>
+    /// The dealer's own PAN in clear, as saved before PS-5.9. Never written now: <c>DealerPanSealing</c> seals it at
+    /// start-up into <see cref="DealerPanSealed"/> and removes it. Kept here only while the key is missing (nothing lost).
+    /// </summary>
     [BsonElement("dealerPan")] [BsonIgnoreIfNull] public string? DealerPan { get; set; }
+
+    /// <summary>
+    /// The dealer's own PAN (C5: a business payer deducts 20% TDS on brokerage without it or a GSTIN), sealed with the
+    /// master key like a party's PAN (PS-5.9). Only <see cref="DealerPanLast4"/> is in clear; the GSTIN stays in clear
+    /// (a public business number printed on every bill).
+    /// </summary>
+    [BsonElement("dealerPanSealed")] [BsonIgnoreIfNull] public string? DealerPanSealed { get; set; }
+
+    [BsonElement("dealerPanLast4")] [BsonIgnoreIfNull] public string? DealerPanLast4 { get; set; }
+
+    /// <summary>Whether the dealer has a PAN saved (sealed, or in clear from before PS-5.9).</summary>
+    [BsonIgnore] public bool HasDealerPan => DealerPanLast4 is not null || DealerPan is not null;
 
     /// <summary>The dealer's stamp duty rates (C5); null = the defaults.</summary>
     [BsonElement("stampDutyRates")] [BsonIgnoreIfNull] public List<StampDutyRateModel>? StampDutyRates { get; set; }
