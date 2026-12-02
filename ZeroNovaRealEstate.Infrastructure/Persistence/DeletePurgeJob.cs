@@ -8,7 +8,8 @@ namespace ZeroNovaRealEstate.Infrastructure.Persistence;
 
 /// <summary>
 /// Once a day (and at start): rows staff deleted more than <c>DeletePurge:Days</c> ago are removed for good
-/// (<see cref="DeletedRowsPurge"/>). Off with <c>DeletePurge:Enabled</c> = false. Every replica runs it, as the other jobs
+/// (<see cref="DeletedRowsPurge"/>). Off with <c>DeletePurge:Enabled</c> = false; with <c>DeletePurge:ReportOnly</c> = true it
+/// runs but removes nothing and logs the counts it would remove. Every replica runs it, as the other jobs
 /// here: the purge is idempotent, so a second run at the same moment finds nothing left.
 /// </summary>
 public sealed class DeletePurgeJob(IServiceScopeFactory scopes, DeletePurgeOptions options, ILogger<DeletePurgeJob> logger) : BackgroundService
