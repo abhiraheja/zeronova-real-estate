@@ -1,5 +1,6 @@
 using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using MongoDB.Bson;
 using MongoDB.Driver;
@@ -38,7 +39,7 @@ namespace ZeroNovaRealEstate.Tests;
 /// <summary>
 /// PS-2.4: staff delete parties, requirements, visits and enquiries — soft, with the day and who; gone from every list,
 /// count, match, share page and reminder; listed under "Deleted" and restorable; refused for a person or requirement on a
-/// legal record; and the daily purge that removes them after 30 days, never a row deleted before dates were kept.
+/// legal record; and the daily purge that removes them after 90 days, never a row deleted before dates were kept.
 /// </summary>
 [Collection(MongoCollection.Name)]
 public sealed class DeleteTests(MongoFixture mongo) : IAsyncLifetime
@@ -106,8 +107,8 @@ public sealed class DeleteTests(MongoFixture mongo) : IAsyncLifetime
         return db;
     }
 
-    private async Task<DeletePurgeReport> PurgeAsync(TimeSpan later, DeletePurgeOptions? options = null) =>
-        await new DeletedRowsPurge(await DatabaseAsync(), options ?? new DeletePurgeOptions(), new ShiftedClock(later), NullLogger<DeletedRowsPurge>.Instance)
+    private async Task<DeletePurgeReport> PurgeAsync(TimeSpan later, DeletePurgeOptions? options = null, ILogger<DeletedRowsPurge>? logger = null) =>
+        await new DeletedRowsPurge(await DatabaseAsync(), options ?? new DeletePurgeOptions(), new ShiftedClock(later), logger ?? NullLogger<DeletedRowsPurge>.Instance)
             .RunOnceAsync(CancellationToken.None);
 
     private static async Task<string> Refused(Func<Task> act) => (await Assert.ThrowsAsync<ValidatorException>(act)).Message;
@@ -132,7 +133,7 @@ public sealed class DeleteTests(MongoFixture mongo) : IAsyncLifetime
         Assert.Equal((1, party.Id, "Gaurav Mittal", "S/o Ram", "919888800000", "dealer@example.test"),
             (deleted.Total, row.Id, row.Title, row.Detail, row.Phone, row.DeletedByName));
         Assert.NotNull(row.DeletedAt);
-        Assert.Equal(row.DeletedAt!.Value.AddDays(30), row.PurgeAfter);
+        Assert.Equal(row.DeletedAt!.Value.AddDays(90), row.PurgeAfter);
         Assert.Single((await host.SendAs(CompanyA, new GetDeletedPartiesQuery("gaurav"))).Items);
         Assert.Empty((await host.SendAs(CompanyA, new GetDeletedPartiesQuery("nobody"))).Items);
         Assert.Empty((await host.SendAs(CompanyB, new GetDeletedPartiesQuery(null))).Items);   // another company's
@@ -344,7 +345,7 @@ public sealed class DeleteTests(MongoFixture mongo) : IAsyncLifetime
     // ── The purge ────────────────────────────────────────────────────────────
 
     [Fact]
-    public async Task The_purge_removes_rows_deleted_30_days_ago_with_their_matches_and_shares()
+    public async Task The_purge_removes_rows_deleted_90_days_ago_with_their_matches_and_shares()
     {
         var party = await Party("Gaurav Mittal", "9888800000");
         var visit = await Visit(DateTimeOffset.UtcNow.AddDays(1));
@@ -359,12 +360,12 @@ public sealed class DeleteTests(MongoFixture mongo) : IAsyncLifetime
         long Count(string collection) => db.GetCollection<BsonDocument>(collection).CountDocuments(FilterDefinition<BsonDocument>.Empty);
         Assert.Equal((2L, 1L), (Count("re_matches"), Count("re_shares")));
 
-        // 29 days on: still waiting, nothing removed.
-        var early = await PurgeAsync(TimeSpan.FromDays(29));
+        // 89 days on: still waiting, nothing removed.
+        var early = await PurgeAsync(TimeSpan.FromDays(89));
         Assert.Equal((0L, 0L, 0L, 0L), (early.Parties, early.Requirements, early.Visits, early.Enquiries));
         Assert.Single((await host.SendAs(CompanyA, new GetDeletedPartiesQuery(null))).Items);
 
-        var report = await PurgeAsync(TimeSpan.FromDays(31));
+        var report = await PurgeAsync(TimeSpan.FromDays(91));
         Assert.Equal((1L, 1L, 1L, 1L, 1L, 1L), (report.Parties, report.Requirements, report.Matches, report.Shares, report.Visits, report.Enquiries));
         Assert.Equal((0L, 0L), (report.KeptOnLegalRecord, report.Undated));
         Assert.Empty((await host.SendAs(CompanyA, new GetDeletedPartiesQuery(null))).Items);
@@ -377,8 +378,58 @@ public sealed class DeleteTests(MongoFixture mongo) : IAsyncLifetime
         Assert.Equal(kept.Id, Assert.Single(await host.SendAs(CompanyA, new GetRequirementsQuery(null, null, null, null))).Id);
         Assert.Equal(kept.Id, Assert.Single(await host.SendAs(CompanyA, new GetMatchesQuery(plot.Id, null, null))).RequirementId);
 
-        var again = await PurgeAsync(TimeSpan.FromDays(31));   // idempotent
+        var again = await PurgeAsync(TimeSpan.FromDays(91));   // idempotent
         Assert.Equal((0L, 0L, 0L), (again.Parties, again.Requirements, again.Matches));
+    }
+
+    [Fact]
+    public async Task Report_only_removes_nothing_and_logs_what_is_past_the_window_per_collection()
+    {
+        var party = await Party("Gaurav Mittal", "9888800000");
+        var onDeal = await Party("Kept On Deal", "9888800001");
+        var visit = await Visit(DateTimeOffset.UtcNow.AddDays(1));
+        var enquiry = await Enquiry();
+        await host.SendAs(CompanyA, new CreateShareCommand(plot.Id, requirement.Id));
+        await host.SendAs(CompanyA, new DeletePartyCommand(party.Id));
+        await host.SendAs(CompanyA, new DeletePartyCommand(onDeal.Id));
+        await host.SendAs(CompanyA, new DeleteVisitCommand(visit.Id));
+        await host.SendAs(CompanyA, new DeleteEnquiryCommand(enquiry.Id));
+        await host.SendAs(CompanyA, new DeleteRequirementCommand(requirement.Id));
+        await host.WithAsync(CompanyA, sp => sp.GetRequiredService<IDealRepository>().AddAsync(new DealDocument
+        {
+            Id = ObjectId.GenerateNewId().ToString(), Code = "D-9998", PropertyId = plot.Id, AgentId = "user-test", BuyerIds = [onDeal.Id],
+        }));
+        var db = await DatabaseAsync();
+        await db.GetCollection<BsonDocument>("re_visits").InsertOneAsync(new BsonDocument
+            { { "_id", ObjectId.GenerateNewId() }, { "companyId", CompanyA }, { "leadId", "x" }, { "agentId", "a" }, { "isDeleted", true } });
+        long Count(string collection) => db.GetCollection<BsonDocument>(collection).CountDocuments(FilterDefinition<BsonDocument>.Empty);
+        var before = (Count("re_parties"), Count("re_requirements"), Count("re_matches"), Count("re_shares"), Count("re_visits"), Count("re_enquiries"));
+        var reportOnly = new DeletePurgeOptions { ReportOnly = true };
+
+        // 89 days on: nothing is past the window yet.
+        var early = await PurgeAsync(TimeSpan.FromDays(89), reportOnly);
+        Assert.Equal((true, 0L, 0L, 0L, 0L, 0L, 0L), (early.ReportOnly, early.Parties, early.Requirements, early.Matches, early.Shares, early.Visits, early.Enquiries));
+
+        // 91 days on: every count is what a real run would remove, and nothing is removed.
+        var log = new ListLogger<DeletedRowsPurge>();
+        var report = await PurgeAsync(TimeSpan.FromDays(91), reportOnly, log);
+        Assert.Equal((true, 1L, 1L, 1L, 1L, 1L, 1L, 1L, 1L),
+            (report.ReportOnly, report.Parties, report.Requirements, report.Matches, report.Shares, report.Visits, report.Enquiries, report.KeptOnLegalRecord, report.Undated));
+        Assert.Equal(before, (Count("re_parties"), Count("re_requirements"), Count("re_matches"), Count("re_shares"), Count("re_visits"), Count("re_enquiries")));
+        Assert.Equal(2, (await host.SendAs(CompanyA, new GetDeletedPartiesQuery(null))).Items.Count);
+        var line = Assert.Single(log.Lines);
+        Assert.Contains("REPORT ONLY", line);
+        Assert.Contains("Past 90 days", line);
+        Assert.Contains("re_parties 1, re_requirements 1, re_matches 1, re_shares 1, re_visits 1, re_enquiries 1", line);
+        Assert.Contains("would keep 1 still on a legal record; 1 rows deleted before dates were kept", line);
+
+        // Switched back (the default): the same rows go, as before.
+        Assert.False(new DeletePurgeOptions().ReportOnly);
+        var purged = await PurgeAsync(TimeSpan.FromDays(91));
+        Assert.Equal((false, 1L, 1L, 1L, 1L, 1L, 1L, 1L, 1L),
+            (purged.ReportOnly, purged.Parties, purged.Requirements, purged.Matches, purged.Shares, purged.Visits, purged.Enquiries, purged.KeptOnLegalRecord, purged.Undated));
+        Assert.Equal((before.Item1 - 1, before.Item2 - 1, before.Item3 - 1, before.Item4 - 1, before.Item5 - 1, before.Item6 - 1),
+            (Count("re_parties"), Count("re_requirements"), Count("re_matches"), Count("re_shares"), Count("re_visits"), Count("re_enquiries")));
     }
 
     [Fact]
@@ -414,7 +465,7 @@ public sealed class DeleteTests(MongoFixture mongo) : IAsyncLifetime
             Id = ObjectId.GenerateNewId().ToString(), Code = "D-9999", PropertyId = plot.Id, AgentId = "user-test", BuyerIds = [party.Id], RequirementId = requirement.Id,
         }));
 
-        var report = await PurgeAsync(TimeSpan.FromDays(31));
+        var report = await PurgeAsync(TimeSpan.FromDays(91));
         Assert.Equal((0L, 0L, 0L, 2L), (report.Parties, report.Requirements, report.Matches, report.KeptOnLegalRecord));
         Assert.Single((await host.SendAs(CompanyA, new GetDeletedPartiesQuery(null))).Items);
         Assert.Single((await host.SendAs(CompanyA, new GetDeletedRequirementsQuery(null))).Items);
@@ -436,11 +487,27 @@ public sealed class DeleteTests(MongoFixture mongo) : IAsyncLifetime
     {
         await host.RunAsJobAsync(sp =>
         {
-            Assert.Equal((true, 30), (sp.GetRequiredService<DeletePurgeOptions>().Enabled, sp.GetRequiredService<DeletePurgeOptions>().Days));
+            var options = sp.GetRequiredService<DeletePurgeOptions>();
+            Assert.Equal((true, 90, false), (options.Enabled, options.Days, options.ReportOnly));
             Assert.NotNull(sp.GetRequiredService<DeletedRowsPurge>());
             return Task.CompletedTask;
         });
         Assert.Equal(1, new DeletePurgeOptions { Days = 0 }.KeepDays);
+    }
+}
+
+/// <summary>Keeps the formatted log lines at Information and above.</summary>
+public sealed class ListLogger<T> : ILogger<T>
+{
+    public List<string> Lines { get; } = [];
+
+    public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+    public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Information;
+
+    public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+    {
+        if (IsEnabled(logLevel)) Lines.Add(formatter(state, exception));
     }
 }
 

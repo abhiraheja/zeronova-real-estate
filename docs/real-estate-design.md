@@ -372,10 +372,14 @@ be deleted.
   live row could have taken meanwhile (parties have no unique phone; an enquiry's `ref` and number and a match's pair
   stay taken by the deleted row, so the same capture is never kept twice).
 - **Purge** (`DeletedRowsPurge`, `DeletePurgeJob`, daily and at start): rows whose `deletedAt` is more than
-  `DeletePurge:Days` (30) old are removed for good — a requirement with its matches and share links. A row deleted
+  `DeletePurge:Days` (90) old are removed for good — a requirement with its matches and share links. A row deleted
   before dates were kept (no `deletedAt`) is only counted in the log line, never touched. A party or requirement found
   on a legal record is kept and logged. `DeletePurge:Enabled` = false stops the job. Every replica runs it, as the
   other jobs here (this service has no job lock): the purge is idempotent.
+- **Report only** (`DeletePurge:ReportOnly`, env `DeletePurge__ReportOnly`; default `false` in code and appsettings, so
+  dev keeps purging): `true` keeps the daily run but removes nothing. It logs one counts-only line (no ids): per
+  collection, the rows past the window that a real run would remove (`re_parties`, `re_requirements`, `re_matches`,
+  `re_shares`, `re_visits`, `re_enquiries`), those it would keep on a legal record, and the undated rows.
 - **Properties and projects** keep their own delete (no `deletedAt`, no restore): the purge never touches them, and
   their photos and papers in zeronova-document-helper are not deleted (a follow-up, with a file eraser).
 - **Lead and contacts.** zeronova-lead has no message for "this person or enquiry was deleted" (only

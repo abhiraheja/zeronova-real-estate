@@ -13,7 +13,7 @@ namespace ZeroNovaRealEstate.Api.Graphql;
 
 /// <summary>
 /// Staff delete (PS-2.4): delete, the "Deleted" lists and restore for people (parties), requirements, visits and enquiries.
-/// A deleted row leaves every list, count, match, report and message at once, waits <c>DeletePurge:Days</c> (30) under
+/// A deleted row leaves every list, count, match, report and message at once, waits <c>DeletePurge:Days</c> (90) under
 /// "Deleted", then the daily purge removes it for good. People and requirements on a deal, tenancy or brokerage bill are
 /// legal records and are refused. Each entity keeps the permission that saves it: the list and restore need the same as
 /// the delete. Requirements, visits and enquiries: an agent's own, everyone's with PRQV.
